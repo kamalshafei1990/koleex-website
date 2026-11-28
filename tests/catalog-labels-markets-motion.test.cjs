@@ -15,10 +15,20 @@ const declarations = rule => Object.fromEntries(rule.nodes.map(n => [n.prop, n.v
 const rules = [];
 support.walkRules(rule => rules.push(rule));
 
-test('catalog edit changes exactly two CTA labels and the section heading; delivery and all other content byte-identical', () => {
+test('catalog edit changes exactly two CTA labels and the section heading; the visit beacon is the only later mount', () => {
   const path = 'src/components/coming-soon/ComingSoon.tsx';
   const source = read(path);
-  const expected = previous(path).replaceAll('Download Catalog 2025', 'Download Catalog').replace('              Catalog 2025\n', '              Catalog\n');
+  const expected = previous(path)
+    .replaceAll('Download Catalog 2025', 'Download Catalog')
+    .replace('              Catalog 2025\n', '              Catalog\n')
+    .replace(
+      'import { SocialRow } from "./SocialRow";\n',
+      'import { SocialRow } from "./SocialRow";\nimport { VisitBeacon } from "./VisitBeacon";\n',
+    )
+    .replace(
+      '    <div className={styles.page}>\n',
+      '    <div className={styles.page}>\n      <VisitBeacon />\n',
+    );
   assert.equal(source, expected);
   assert.equal((source.match(/^\s*Download Catalog\s*$/gm) || []).length, 2);
   assert.match(source, /id="catalog-heading"[^>]*>\s*Catalog\s*<\/h2>/);

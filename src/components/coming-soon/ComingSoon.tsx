@@ -8,6 +8,7 @@ import { MarketsDirectory } from "./MarketsDirectory";
 import { NotifyForm } from "./NotifyForm";
 import { productLines } from "./product-lines";
 import { SocialRow } from "./SocialRow";
+import { VisitBeacon } from "./VisitBeacon";
 import styles from "./coming-soon.module.css";
 
 const EMAIL = "info@koleexgroup.com";
@@ -64,6 +65,7 @@ export function ComingSoon() {
 
   return (
     <div className={styles.page}>
+      <VisitBeacon />
       <section className={styles.hero}>
         <div className={`${styles.wrap} ${styles.heroInner}`}>
           <div className={styles.brand}>
