@@ -7,6 +7,7 @@
    --------------------------------------------------------------------------- */
 
 import { randomBytes } from "node:crypto";
+import { isIP } from "node:net";
 import { cookies, draftMode } from "next/headers";
 import { NextResponse } from "next/server";
 import { hubPlaceHash, hubPost } from "@/lib/hub";
@@ -59,6 +60,76 @@ function visitPath(value: unknown): string | null {
 function countryCode(req: Request): string | null {
   const raw = (req.headers.get("x-vercel-ip-country") ?? "").trim().toUpperCase();
   return /^[A-Z]{2}$/.test(raw) ? raw : null;
+}
+
+function looksLikeIp(value: string): boolean {
+  if (isIP(value) !== 0) return true;
+  const bracket = /^\[([^\]]+)\]:(\d+)$/.exec(value);
+  if (bracket && isIP(bracket[1]) !== 0) return true;
+  const ipv4Port = /^(\d{1,3}(?:\.\d{1,3}){3}):(\d+)$/.exec(value);
+  if (ipv4Port && isIP(ipv4Port[1]) === 4) return true;
+  return false;
+}
+
+/** Decoded city from x-vercel-ip-city, or null. Never returns the raw encoded header. */
+function cityName(req: Request): string | null {
+  const raw = (req.headers.get("x-vercel-ip-city") ?? "").trim();
+  if (!raw) return null;
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(raw.replace(/\+/g, " "));
+  } catch {
+    return null;
+  }
+  decoded = decoded.trim().replace(/\s+/g, " ");
+  if (!decoded) return null;
+  if (looksLikeIp(decoded)) return null;
+  if (/[\u0000-\u001f\u007f-\u009f]/.test(decoded)) return null;
+  if (decoded.length > 80) return null;
+  return decoded;
+}
+
+function regionCode(req: Request): string | null {
+  const raw = (req.headers.get("x-vercel-ip-country-region") ?? "").trim().toUpperCase();
+  return /^[A-Z0-9]{1,3}$/.test(raw) ? raw : null;
+}
+
+type VisitDevice = "desktop" | "mobile" | "tablet";
+
+function hintMobile(req: Request): "?1" | "?0" | null {
+  let raw = (req.headers.get("sec-ch-ua-mobile") ?? "").trim();
+  if (
+    (raw.startsWith('"') && raw.endsWith('"') && raw.length >= 2) ||
+    (raw.startsWith("'") && raw.endsWith("'") && raw.length >= 2)
+  ) {
+    raw = raw.slice(1, -1).trim();
+  }
+  return raw === "?1" || raw === "?0" ? raw : null;
+}
+
+function isTabletUa(ua: string): boolean {
+  if (/iPad|iPadOS|Tablet|PlayBook|Silk/i.test(ua)) return true;
+  return /Android/i.test(ua) && !/Mobile/i.test(ua);
+}
+
+function isPhoneUa(ua: string): boolean {
+  return /Mobile|iPhone|iPod|webOS|IEMobile|Opera Mini/i.test(ua);
+}
+
+function isDesktopUa(ua: string): boolean {
+  if (/Windows NT|Macintosh|X11|CrOS/i.test(ua)) return true;
+  return /Linux/i.test(ua) && !isPhoneUa(ua);
+}
+
+function visitDevice(req: Request): VisitDevice | null {
+  const ua = req.headers.get("user-agent") ?? "";
+  if (isTabletUa(ua)) return "tablet";
+  const hint = hintMobile(req);
+  if (hint === "?1") return "mobile";
+  if (hint === "?0") return "desktop";
+  if (isPhoneUa(ua)) return "mobile";
+  if (isDesktopUa(ua)) return "desktop";
+  return null;
 }
 
 function readSession(value: string | undefined): string | null {
@@ -142,6 +213,9 @@ export async function POST(req: Request) {
       session,
       placeHash: hubPlaceHash(address),
       country: countryCode(req),
+      city: cityName(req),
+      region: regionCode(req),
+      device: visitDevice(req),
     });
 
     return noContent(existing ? undefined : session);

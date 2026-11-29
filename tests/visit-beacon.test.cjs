@@ -113,7 +113,7 @@ function forwarded(calls) {
   assert.equal(options.headers.Authorization, `Bearer ${KEY}`);
   assert.equal(options.cache, 'no-store');
   const payload = JSON.parse(options.body);
-  assert.deepEqual(Object.keys(payload).sort(), ['country', 'kind', 'path', 'placeHash', 'session']);
+  assert.deepEqual(Object.keys(payload).sort(), ['city', 'country', 'device', 'kind', 'path', 'placeHash', 'region', 'session']);
   return payload;
 }
 
@@ -149,6 +149,8 @@ test('POST /api/visit is dynamic and the beacon is mounted only on the Coming So
   assert.doesNotMatch(beacon, /NEXT_PUBLIC_|WEBSITE_BRIDGE_KEY|hub\.koleexgroup\.com|https?:\/\//);
   assert.match(route, /hubPost\("\/visits"/);
   assert.doesNotMatch(route, /NEXT_PUBLIC_|console\.|cron/);
+  assert.doesNotMatch(route, /@vercel\/functions|ua-parser|Bowser|GeoIP|x-vercel-ip-latitude|x-vercel-ip-longitude|x-vercel-ip-postal|Accept-CH|Critical-CH/);
+  assert.doesNotMatch(read('package.json'), /@vercel\/functions|ua-parser|bowser|geoip/i);
   assert.doesNotMatch(read('src/lib/coming-soon.ts'), /\/api\/visit|\/visits/);
   assert.doesNotMatch(read('src/app/[lang]/coming-soon/page.tsx'), /VisitBeacon|\/api\/visit/);
   assert.equal(existsSync(resolve(root, 'vercel.json')), false);
@@ -178,10 +180,17 @@ test('a real start is forwarded once, with a new HttpOnly session and no raw add
   assert.equal(payload.session, session);
   assert.notEqual(payload.session, 'f'.repeat(32));
   assert.equal(payload.country, 'EG');
+  assert.equal(payload.city, null);
+  assert.equal(payload.region, null);
+  assert.equal(payload.device, 'desktop');
   assert.equal(payload.placeHash, createHmac('sha256', KEY).update('203.0.113.9').digest('hex'));
   assert.equal(calls[0].options.body.includes('203.0.113.9'), false);
   assert.equal(calls[0].options.body.includes(CHROME), false);
   assert.equal(Object.hasOwn(payload, 'ip'), false);
+  assert.equal(Object.hasOwn(payload, 'userAgent'), false);
+  assert.equal(Object.hasOwn(payload, 'latitude'), false);
+  assert.equal(Object.hasOwn(payload, 'longitude'), false);
+  assert.equal(Object.hasOwn(payload, 'postal'), false);
 });
 
 test('the same browser keeps its session for the cookie lifetime and does not remint it', async () => {
@@ -350,6 +359,168 @@ test('a missing key, a Hub 5xx, a Hub outage, and a thrown read are 204 and do n
   response = await POST(request({ kind: 'start', path: '/' }));
   assert.equal(response.status, 204);
   assert.equal(calls.length, 0);
+});
+
+test('city is decoded from the Vercel header, plus becomes a space, and malformed or overlong values are omitted', async () => {
+  const cases = [
+    ['Beijing', 'Beijing'],
+    ['  Los+Angeles  ', 'Los Angeles'],
+    ['New+++York', 'New York'],
+    ['%E5%8C%97%E4%BA%AC', '北京'],
+    ['28', '28'],
+    ['  ', null],
+    ['+++', null],
+    ['%', null],
+    ['%ZZ', null],
+    ['%E5%8C', null],
+    ['A'.repeat(80), 'A'.repeat(80)],
+    ['A'.repeat(81), null],
+    ['Foo\u0001Bar', null],
+  ];
+  for (const [header, expected] of cases) {
+    const calls = armHub();
+    const response = await POST(request({ kind: 'start', path: '/' }, { 'x-vercel-ip-city': header }));
+    assert.equal(response.status, 204, header);
+    const payload = forwarded(calls);
+    assert.equal(payload.city, expected, header);
+    if (header !== expected && header.trim() !== '') {
+      assert.equal(calls[0].options.body.includes(header.trim()), expected === header.trim());
+    }
+  }
+
+  const encoded = '%E5%8C%97%E4%BA%AC';
+  const calls = armHub();
+  const response = await POST(request({ kind: 'start', path: '/' }, { 'x-vercel-ip-city': encoded }));
+  assert.equal(response.status, 204);
+  assert.equal(forwarded(calls).city, '北京');
+  assert.equal(calls[0].options.body.includes(encoded), false);
+});
+
+test('an IP-like city, including a port, is omitted', async () => {
+  const cases = [
+    '203.0.113.9',
+    '203.0.113.9:8080',
+    '2001:db8::1',
+    '[2001:db8::1]:443',
+    '::1',
+    '::ffff:192.0.2.1',
+  ];
+  for (const header of cases) {
+    const calls = armHub();
+    const response = await POST(request({ kind: 'start', path: '/' }, { 'x-vercel-ip-city': header }));
+    assert.equal(response.status, 204, header);
+    assert.equal(forwarded(calls).city, null, header);
+    assert.equal(calls[0].options.body.includes(header), false, header);
+  }
+});
+
+test('region is a 1–3 character ISO 3166-2 portion, otherwise omitted', async () => {
+  const cases = [
+    ['bj', 'BJ'],
+    ['  zj  ', 'ZJ'],
+    ['13', '13'],
+    ['A', 'A'],
+    ['AB1', 'AB1'],
+    ['England', null],
+    ['ABCD', null],
+    ['b j', null],
+    ['', null],
+    ['BJ-1', null],
+  ];
+  for (const [header, expected] of cases) {
+    const calls = armHub();
+    const response = await POST(request({ kind: 'start', path: '/' }, { 'x-vercel-ip-country-region': header }));
+    assert.equal(response.status, 204, header);
+    assert.equal(forwarded(calls).region, expected, header);
+  }
+});
+
+test('device is tablet, mobile, desktop, or omitted, and an iPad desktop site is desktop', async () => {
+  const IPAD = 'Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1';
+  const IPADOS = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 iPadOS/17.0 Safari/605.1.15';
+  const ANDROID_TABLET = 'Mozilla/5.0 (Linux; Android 12; SM-T870) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
+  const ANDROID_PHONE = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36';
+  const SILK = 'Mozilla/5.0 (Linux; Android 9; KFMAWI) AppleWebKit/537.36 (KHTML, like Gecko) Silk/86.3.13 like Chrome/86.0.4240.198 Safari/537.36';
+  const PLAYBOOK = 'Mozilla/5.0 (PlayBook; U; RIM Tablet OS 2.1.0; en-US) AppleWebKit/536.1+ (KHTML, like Gecko) Version/7.2.1.0 Safari/536.2+';
+  const GENERIC_TABLET = 'Mozilla/5.0 (Linux; Android 10; Some Tablet) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/90.0.0.0 Safari/537.36';
+  const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1';
+  const IPOD = 'Mozilla/5.0 (iPod touch; CPU iPhone OS 14_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/14.0 Mobile/15E148 Safari/604.1';
+  const WEBOS = 'Mozilla/5.0 (webOS/2.0; U; en-US) AppleWebKit/537.36 (KHTML, like Gecko) Safari/537.36 Pre/1.0';
+  const IEMOBILE = 'Mozilla/5.0 (compatible; MSIE 10.0; Windows Phone 8.0; Trident/6.0; IEMobile/10.0; ARM; Touch)';
+  const OPERA_MINI = 'Opera/9.80 (iPhone; Opera Mini/7.0.5/27.1572; U; en) Presto/2.8.119 Version/11.10';
+  const MAC = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.0 Safari/605.1.15';
+  const X11 = 'Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:121.0) Gecko/20100101 Firefox/121.0';
+  const CROS = 'Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
+  const LINUX_DESKTOP = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
+  const UNKNOWN = 'FooClient/1.0';
+
+  const cases = [
+    [{ 'user-agent': IPAD }, 'tablet'],
+    [{ 'user-agent': IPADOS }, 'tablet'],
+    [{ 'user-agent': ANDROID_TABLET }, 'tablet'],
+    [{ 'user-agent': SILK }, 'tablet'],
+    [{ 'user-agent': PLAYBOOK }, 'tablet'],
+    [{ 'user-agent': GENERIC_TABLET }, 'tablet'],
+    [{ 'user-agent': IPAD, 'sec-ch-ua-mobile': '?0' }, 'tablet'],
+    [{ 'user-agent': ANDROID_PHONE }, 'mobile'],
+    [{ 'user-agent': CUBOT }, 'mobile'],
+    [{ 'user-agent': IPHONE }, 'mobile'],
+    [{ 'user-agent': IPOD }, 'mobile'],
+    [{ 'user-agent': WEBOS }, 'mobile'],
+    [{ 'user-agent': IEMOBILE }, 'mobile'],
+    [{ 'user-agent': OPERA_MINI }, 'mobile'],
+    [{ 'user-agent': MAC, 'sec-ch-ua-mobile': '?1' }, 'mobile'],
+    [{ 'user-agent': MAC, 'sec-ch-ua-mobile': '"?1"' }, 'mobile'],
+    [{ 'user-agent': CHROME }, 'desktop'],
+    [{ 'user-agent': MAC }, 'desktop'],
+    [{ 'user-agent': X11 }, 'desktop'],
+    [{ 'user-agent': CROS }, 'desktop'],
+    [{ 'user-agent': LINUX_DESKTOP }, 'desktop'],
+    [{ 'user-agent': MAC, 'sec-ch-ua-mobile': '?0' }, 'desktop'],
+    [{ 'user-agent': MAC, 'sec-ch-ua-mobile': '"?0"' }, 'desktop'],
+    [{ 'user-agent': CHROME, 'sec-ch-ua-mobile': '?0' }, 'desktop'],
+    [{ 'user-agent': UNKNOWN }, null],
+    [{ 'user-agent': '' }, null],
+    [{ 'user-agent': UNKNOWN, 'sec-ch-ua-mobile': '1' }, null],
+  ];
+  for (const [headers, expected] of cases) {
+    const calls = armHub();
+    const response = await POST(request({ kind: 'start', path: '/' }, {
+      ...headers,
+      'x-vercel-ip-latitude': '39.9',
+      'x-vercel-ip-longitude': '116.4',
+      'x-vercel-ip-postal-code': '100000',
+      'sec-ch-ua': '"Chromium";v="120"',
+    }));
+    const label = `${headers['user-agent'] || '(empty)'} ${headers['sec-ch-ua-mobile'] || ''}`.trim();
+    assert.equal(response.status, 204, label);
+    const payload = forwarded(calls);
+    assert.equal(payload.device, expected, label);
+    const body = calls[0].options.body;
+    assert.equal(body.includes(headers['user-agent'] || 'unused'), false, label);
+    assert.equal(body.includes('sec-ch-ua'), false, label);
+    assert.equal(body.includes('39.9'), false, label);
+    assert.equal(body.includes('116.4'), false, label);
+    assert.equal(body.includes('100000'), false, label);
+    assert.equal(Object.hasOwn(payload, 'userAgent'), false, label);
+  }
+});
+
+test('a full place and device payload is forwarded together, still 204', async () => {
+  const calls = armHub();
+  const response = await POST(request({ kind: 'start', path: '/zh/coming-soon' }, {
+    'x-vercel-ip-country': 'cn',
+    'x-vercel-ip-city': 'Bei+jing',
+    'x-vercel-ip-country-region': 'bj',
+    'user-agent': CUBOT,
+  }));
+  assert.equal(response.status, 204);
+  const payload = forwarded(calls);
+  assert.equal(payload.country, 'CN');
+  assert.equal(payload.city, 'Bei jing');
+  assert.equal(payload.region, 'BJ');
+  assert.equal(payload.device, 'mobile');
+  assert.equal(payload.path, '/zh/coming-soon');
 });
 
 test('country is the Vercel code or null, and a missing address hashes to null', async () => {
