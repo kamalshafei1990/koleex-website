@@ -180,7 +180,7 @@ export async function hubProductsBySlugs(slugs: string[]): Promise<HubProductLis
 }
 
 export async function hubJobs(): Promise<HubJob[]> {
-  const r = await hubGet<{ jobs: HubJob[] }>("/jobs", ["jobs"]);
+  const r = await hubGet<{ jobs: HubJob[] }>("/jobs", [], { fresh: true });
   return Array.isArray(r?.jobs) ? r.jobs : [];
 }
 
