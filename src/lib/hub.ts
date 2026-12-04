@@ -18,6 +18,7 @@
 import { createHmac } from "node:crypto";
 import type { HubCatalog, HubCompany, HubDivision, HubJob, HubPage, HubPageSummary, HubProduct, HubProductList } from "@/types/hub";
 import type { I18nText, PageDoc } from "@/types/page-doc";
+import { resolveAssetLinks } from "./asset-links";
 
 export type HubTag = "products" | "taxonomy" | "jobs" | "company" | "catalogs" | "site" | `page:${string}`;
 
@@ -146,13 +147,13 @@ export async function hubPages(): Promise<HubPageSummary[]> {
  *  sections). Ordinary routes NEVER read a draft, regardless of cookies. */
 export async function hubPage(slug: string): Promise<HubPage | null> {
   if (!SLUG_RE.test(slug)) return null;
-  return hubGet<HubPage>(`/pages/${slug}`, [`page:${slug}`]);
+  return resolveAssetLinks(await hubGet<HubPage>(`/pages/${slug}`, [`page:${slug}`]), HUB_URL, bridgeKey());
 }
 
 /** Only the isolated signed preview page calls this after ticket validation. */
-export async function hubDraftPage(slug: string, kind: "page" | "post" = "page"): Promise<HubPage | null> {
+export async function hubDraftPage(slug: string, kind: "page" | "post" = "page", previewExpiry?: number): Promise<HubPage | null> {
   if (!SLUG_RE.test(slug)) return null;
-  return hubGet<HubPage>(`/pages/${slug}?draft=1&kind=${kind}`, [], { fresh: true });
+  return resolveAssetLinks(await hubGet<HubPage>(`/pages/${slug}?draft=1&kind=${kind}`, [], { fresh: true }), HUB_URL, bridgeKey(), true, Date.now(), previewExpiry);
 }
 
 export interface HubArticle { slug: string; title: I18nText; excerpt: I18nText; category: "news" | "case-study" | "insight"; author: string; publishedAt: string | null; version: number; doc?: PageDoc }
@@ -160,14 +161,14 @@ export interface HubArticle { slug: string; title: I18nText; excerpt: I18nText; 
 export async function hubArticles(slug?: string): Promise<HubArticle[]> {
   if (slug && !SLUG_RE.test(slug)) return [];
   const result = await hubGet<{ articles: HubArticle[] }>(`?view=posts${slug ? `&slug=${encodeURIComponent(slug)}` : ""}`, [], { fresh: true });
-  return Array.isArray(result?.articles) ? result.articles : [];
+  return resolveAssetLinks(Array.isArray(result?.articles) ? result.articles : [], HUB_URL, bridgeKey());
 }
 
 export async function hubArticleList(options: {page?:number;pageSize?:number;category?:string} = {}): Promise<{articles:HubArticle[];total:number;page:number;pageSize:number}> {
   const params = new URLSearchParams({view:"posts",page:String(options.page??1),pageSize:String(options.pageSize??24)});
   if (options.category) params.set("category",options.category);
   const result = await hubGet<{articles:HubArticle[];total:number;page:number;pageSize:number}>(`?${params}`,[],{fresh:true});
-  return result && Array.isArray(result.articles) ? result : {articles:[],total:0,page:options.page??1,pageSize:options.pageSize??24};
+  return resolveAssetLinks(result && Array.isArray(result.articles) ? result : {articles:[],total:0,page:options.page??1,pageSize:options.pageSize??24}, HUB_URL, bridgeKey());
 }
 
 /** These products, in this order (a page's hand-picked products). */
@@ -193,8 +194,8 @@ export async function hubCompany(): Promise<HubCompany | null> {
 /** Koleex's own catalogs the site offers (the Website app's; suppliers'
  *  catalogs never reach the bridge). */
 export async function hubCatalogs(): Promise<HubCatalog[]> {
-  const r = await hubGet<{ catalogs: HubCatalog[] }>("/catalogs", ["catalogs"]);
-  return Array.isArray(r?.catalogs) ? r.catalogs : [];
+  const r = await hubGet<{ catalogs: HubCatalog[] }>("/catalogs", [], { fresh: true });
+  return resolveAssetLinks(Array.isArray(r?.catalogs) ? r.catalogs : [], HUB_URL, bridgeKey());
 }
 
 /** Public gate + chrome from the Hub Website control center. */

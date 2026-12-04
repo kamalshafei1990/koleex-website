@@ -21,7 +21,7 @@ export default async function PreviewPage({ params, searchParams }: {
   const ticket = verifyPreviewTicket(query);
   if (!ticket || ticket.slug !== slug || ticket.lang !== lang || !isLang(lang)) notFound();
   // No bridge/draft read occurs before verification. Uncached and page-scoped.
-  const data = await hubDraftPage(slug, ticket.kind);
+  const data = await hubDraftPage(slug, ticket.kind, ticket.exp);
   if (!data?.doc) notFound();
   return <PreviewCanvasBridge parent={ticket.parent} slug={slug} exp={ticket.exp} lang={lang}>
     <SiteFrame lang={lang}>{ticket.kind === "post" ? <ArticleView article={{ slug, title: data.doc.seo.title, excerpt: data.doc.seo.description,

@@ -13,10 +13,22 @@ const {chromium} = require('@playwright/test');
 test('real website preview: scoped access, genuine renderer, selection and expiry', {timeout:45000}, async()=>{
   const key='synthetic-local-preview-only';
   const site='http://127.0.0.1:38482';
-  let draftReads=0;
+  let draftReads=0, draftImages=0, publicImages=0;
+  const asset='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
   let gate=true, articlePublished=false, scheduledAt=new Date(Date.now()-1000).toISOString();
   const doc={v:1,sections:[{id:'intro',type:'text',hidden:false,tone:'light',title:{en:'Preview introduction',ar:'مقدمة المعاينة',zh:'预览简介'},body:{en:'Real website renderer',ar:'معاينة فعلية للموقع',zh:'真实网站渲染'}}],seo:{title:{en:'Home'},description:{en:'Test'}}};
+  doc.sections.push({id:'photos',type:'gallery',hidden:false,tone:'light',title:{en:'Photos'},images:[{url:`asset:${asset}`,alt:{en:'Private test photo'}}]});
   const hub=createServer((req,res)=>{
+    if(req.url.startsWith('/api/website/media?')){
+      const params=new URL(req.url,'http://localhost').searchParams;
+      assert.equal(params.get('asset'),asset);
+      assert.equal(req.headers.authorization,undefined);
+      if(params.has('sig')){
+        const expected=createHmac('sha256',key).update(`asset-preview-v1:${asset}:${params.get('exp')}`).digest('hex');
+        assert.equal(params.get('sig'),expected);draftImages++;
+      }else {assert.equal(articlePublished,true);publicImages++;}
+      res.setHeader('Content-Type','image/png');res.end(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGP4DwQACfsD/fteaysAAAAASUVORK5CYII=','base64'));return;
+    }
     if(req.url.startsWith('/api/website/v1')){
       assert.equal(req.headers.authorization,`Bearer ${key}`);
       res.setHeader('Content-Type','application/json');
@@ -57,6 +69,10 @@ test('real website preview: scoped access, genuine renderer, selection and expir
     const frame=page.frameLocator('iframe');
     await frame.getByRole('heading',{name:'Preview introduction',exact:true}).waitFor();
     await frame.getByText('Real website renderer',{exact:true}).waitFor();
+    await frame.getByAltText('Private test photo').scrollIntoViewIfNeeded();
+    await page.waitForFunction(()=>document.querySelector('iframe').contentWindow!==null);
+    await frame.getByAltText('Private test photo').evaluate(image=>image.decode());
+    assert.ok(draftImages>0);
     await frame.getByRole('heading',{name:'Preview introduction',exact:true}).click();
     await page.waitForFunction(()=>window.events.some(e=>e.type==='koleex:preview:select'&&e.section==='intro'));
     assert.equal((await page.context().cookies()).some(c=>c.name==='__prerender_bypass'),false);
@@ -85,6 +101,9 @@ test('real website preview: scoped access, genuine renderer, selection and expir
     await page.getByRole('heading',{name:'Approved article',exact:true}).click();
     await page.getByRole('heading',{name:'Approved article',exact:true}).waitFor();
     await page.getByText('Real website renderer',{exact:true}).waitFor();
+    await page.getByAltText('Private test photo').scrollIntoViewIfNeeded();
+    await page.getByAltText('Private test photo').evaluate(image=>image.decode());
+    assert.ok(publicImages>0);
     articlePublished=false;
     await page.reload();
     assert.equal(await page.getByText('Real website renderer',{exact:true}).count(),0);
