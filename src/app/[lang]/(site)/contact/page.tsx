@@ -3,7 +3,8 @@ import { Section } from "@/components/ui/Section";
 import { Container } from "@/components/ui/Container";
 import { AnimatedSection } from "@/components/ui/AnimatedSection";
 import { ContactForm } from "@/components/contact/ContactForm";
-import { hubCompany } from "@/lib/hub";
+import { PageDocView } from "@/components/page-builder/PageDocView";
+import { hubCompany,hubPage } from "@/lib/hub";
 import { translate } from "@/i18n/words";
 import type { Metadata } from "next";
 
@@ -32,13 +33,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function ContactPage({ params }: Props) {
   const { lang } = await params;
   const t = (s: string) => translate(s, lang);
-  const company = await hubCompany();
+  const [company,page]=await Promise.all([hubCompany(),hubPage("contact")]);
   return (
     <>
-      <PageHero
+      {page?.doc?<PageDocView doc={page.doc} lang={lang}/>:<PageHero
         title={t("Get in Touch")}
         subtitle={t("Tell us what you produce and what you need — our team will help you choose the right machines.")}
-      />
+      />}
 
       <Section>
         <Container>

@@ -12,7 +12,7 @@ import { resolveComingSoon } from "@/lib/coming-soon";
    products or the taxonomy changed.
    --------------------------------------------------------------------------- */
 
-export const revalidate = 3600;
+export const dynamic = "force-dynamic";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   if (await resolveComingSoon()) return [];
@@ -26,9 +26,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     }));
 
   const out: MetadataRoute.Sitemap = [
-    ...entry("", 1),
     ...entry("/products", 0.9),
-    ...entry("/about", 0.6),
     ...entry("/careers", 0.5),
     ...entry("/contact", 0.6),
     ...entry("/catalogs", 0.6),
@@ -51,14 +49,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     if (list.items.length < 100) break;
   }
 
-  const own = new Set(["home", "about", "careers", "contact", "products", "solutions", "stories"]);
+  const own = new Set(["careers", "contact", "products", "stories", "catalogs"]);
   for (let page=1;;page++) {
     const list=await hubArticleList({page,pageSize:100});
     for (const article of list.articles) out.push(...entry(`/stories/${article.slug}`,0.5,article.publishedAt));
     if (!list.articles.length || page*list.pageSize>=list.total) break;
   }
   for (const p of await hubPages()) {
-    if ((p.version ?? 0) > 0 && !own.has(p.slug)) out.push(...entry(`/${p.slug}`, 0.5, p.updatedAt));
+    if ((p.version ?? 0) > 0 && !own.has(p.slug)) out.push(...entry(p.path==="/"?"":p.path??`/${p.slug}`, p.slug==="home"?1:0.5, p.updatedAt));
   }
   return out;
 }

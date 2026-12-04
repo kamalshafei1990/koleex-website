@@ -65,11 +65,6 @@ export const footerGroups: FooterGroup[] = [
   {
     title: "Solutions",
     links: [
-      // Anchor deep-links into /solutions — there are no per-solution pages.
-      { label: "Manufacturing", href: "/solutions#smart-manufacturing" },
-      { label: "Energy Transition", href: "/solutions#energy-transition" },
-      { label: "Infrastructure", href: "/solutions#connected-infrastructure" },
-      { label: "Healthcare", href: "/solutions#healthcare-innovation" },
       { label: "All Solutions", href: "/solutions" },
     ],
   },

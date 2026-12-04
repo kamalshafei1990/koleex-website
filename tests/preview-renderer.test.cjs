@@ -15,6 +15,7 @@ test('real website preview: scoped access, genuine renderer, selection and expir
   const site='http://127.0.0.1:38482';
   let draftReads=0, draftImages=0, publicImages=0;
   const asset='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  let managedPublished=false;
   let pagePublished=true,productPublished=true,releaseReads=0,publishedPageReads=0,releaseAvailable=true;
   let gate=true, articlePublished=false, scheduledAt=new Date(Date.now()-1000).toISOString();
   const doc={v:1,sections:[{id:'intro',type:'text',hidden:false,tone:'light',title:{en:'Preview introduction',ar:'مقدمة المعاينة',zh:'预览简介'},body:{en:'Real website renderer',ar:'معاينة فعلية للموقع',zh:'真实网站渲染'}}],seo:{title:{en:'Home'},description:{en:'Test'}}};
@@ -33,7 +34,7 @@ test('real website preview: scoped access, genuine renderer, selection and expir
     if(req.url.startsWith('/api/website/v1')){
       assert.equal(req.headers.authorization,`Bearer ${key}`);
       res.setHeader('Content-Type','application/json');
-      if(req.url.includes('view=release')){releaseReads++;if(!releaseAvailable)res.statusCode=503;res.end(JSON.stringify({token:(gate?'a':!productPublished?'d':pagePublished?'b':'c').repeat(32)}));}
+      if(req.url.includes('view=release')){releaseReads++;if(!releaseAvailable)res.statusCode=503;res.end(JSON.stringify({token:createHmac('sha256',key).update(JSON.stringify({gate,productPublished,pagePublished,managedPublished})).digest('hex').slice(0,32)}));}
       else if(req.url.includes('view=posts')){
         const article={slug:'test-article',title:{en:'Approved article',ar:'مقال معتمد',zh:'已批准的文章'},excerpt:{en:'Approved summary'},category:'news',author:'Koleex',publishedAt:scheduledAt,version:1,doc};
         const articles=articlePublished&&Date.parse(scheduledAt)<=Date.now()?[article]:[];
@@ -51,6 +52,11 @@ test('real website preview: scoped access, genuine renderer, selection and expir
         if(!pagePublished){res.statusCode=404;res.end('{}');}
         else res.end(JSON.stringify({page:{slug:'public-test',title:'Published test page'},doc:{...doc,sections:[{...doc.sections[0],title:{en:'Published release title'}}]}}));
       }
+      else if(/\/pages\/(home|about-history|about|solutions)(?:\?|$)/.test(req.url)){
+        if(!managedPublished){res.statusCode=404;res.end('{}');}
+        else res.end(JSON.stringify({page:{slug:'about-history',path:'/about/history',title:'Reviewed company history'},doc:{...doc,sections:[{...doc.sections[0],title:{en:'Reviewed company history'}}]}}));
+      }
+      else if(/\/pages(?:\?|$)/.test(req.url))res.end(JSON.stringify({pages:managedPublished?[{slug:'about-history',path:'/about/history',name:'Reviewed company history',title:'Reviewed company history',version:1}]:[]}));
       else if(req.url.includes('/site'))res.end(JSON.stringify({comingSoon:gate,publicBaseUrl:site}));
       else if(req.url.includes('/taxonomy'))res.end('{"divisions":[]}');
       else res.end('{}');
@@ -121,6 +127,17 @@ test('real website preview: scoped access, genuine renderer, selection and expir
     await page.reload();
     assert.equal(await page.getByText('Real website renderer',{exact:true}).count(),0);
     await page.goto(site+'/en/stories');await page.getByText('No articles published yet.',{exact:true}).waitFor();
+    for(const path of ['/en','/en/about','/en/about/history','/en/solutions']){
+      const response=await fetch(site+path);const html=await response.text();
+      assert.doesNotMatch(html,/Healthcare Innovation|Energy Transition|Aerospace/,'Unapproved company claims must not render');
+      assert.doesNotMatch(html,/href="\/en\/about\/history"/,'Unpublished managed links must be hidden');
+    }
+    managedPublished=true;
+    const history=await fetch(site+'/en/about/history');assert.equal(history.status,200);assert.match(await history.text(),/Reviewed company history/);
+    const sitemap=await fetch(site+'/sitemap.xml');const xml=await sitemap.text();
+    assert.match(xml,/\/en\/about\/history/);assert.doesNotMatch(xml,/\/en\/about-history/);
+    managedPublished=false;
+    assert.doesNotMatch(await (await fetch(site+'/en/about/history')).text(),/Reviewed company history/);
     const beforeRelease=releaseReads;
     const published=await fetch(site+'/en/public-test');
     assert.equal(published.status,200,logs);
@@ -142,8 +159,8 @@ test('real website preview: scoped access, genuine renderer, selection and expir
     assert.equal((await unavailable.text()).includes('Approved technical description'),false,'Product withdrawal invalidates its public rendering without callbacks');
     assert.deepEqual(errors,[]);
     await page.close();
-  }finally{
+  }catch(error){console.error(error);throw error;}finally{
     if(browser)await browser.close();child.kill('SIGTERM');
-    await new Promise(r=>hub.close(r));
+    hub.closeAllConnections();await new Promise(r=>hub.close(r));
   }
 });
