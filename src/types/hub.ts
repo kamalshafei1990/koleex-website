@@ -67,7 +67,7 @@ export interface HubProduct {
   };
 }
 
-export interface HubPageSummary { slug: string; name: string; title: string | null; description: string | null; updatedAt: string | null; version?: number }
+export interface HubPageSummary { slug: string; path?:string; name: string; title: string | null; description: string | null; updatedAt: string | null; version?: number }
 export interface HubPage {
   page: HubPageSummary;
   /** The Page Builder's published document (or the draft, in the signed

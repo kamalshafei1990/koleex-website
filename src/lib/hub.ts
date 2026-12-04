@@ -5,19 +5,20 @@
    prefix) never reaches a browser, and visitors never call the Hub or its
    database. Every answer is cached under a tag; when something changes in
    the Hub it calls /api/revalidate with the same key, and the tag's pages
-   are rebuilt within seconds. An hourly revalidate catches changes made
+   are rebuilt within seconds. A fresh release token prevents stale publication access. Hourly revalidation catches changes made
    around the Hub's own screens.
 
    Until the key is set, every read comes back empty — the pages show their
    empty states, never invented content. Once it is set, a Hub that does not
-   answer (or answers an error) makes the read THROW: the site then keeps the
-   last good copy of the page instead of caching an empty one or a "not
-   found" for the hour (30/09/2026). Only the Hub's own 404 means "gone".
+   answer (or answers an error) makes the read THROW: the request fails instead of silently returning stale published content
+   or caching an empty page (30/09/2026). Only the Hub's own 404 means "gone".
    --------------------------------------------------------------------------- */
 
+import { cache } from "react";
 import { createHmac } from "node:crypto";
-import { draftMode } from "next/headers";
 import type { HubCatalog, HubCompany, HubDivision, HubJob, HubPage, HubPageSummary, HubProduct, HubProductList } from "@/types/hub";
+import type { I18nText, PageDoc } from "@/types/page-doc";
+import { resolveAssetLinks } from "./asset-links";
 
 export type HubTag = "products" | "taxonomy" | "jobs" | "company" | "catalogs" | "site" | `page:${string}`;
 
@@ -46,6 +47,19 @@ export const HUB_REVALIDATE = 3600;
 
 export const hubConfigured = (): boolean => !!bridgeKey();
 
+/** One fresh release check per server render. Data stays cached by immutable
+ * release key; failed callbacks or a restarted worker cannot serve a withdrawn
+ * publication on the next request. Fail closed when the release check fails. */
+const currentRelease = cache(async (): Promise<string> => {
+  const response = await fetch(`${HUB_URL}/api/website/v1?view=release`, {
+    headers: { Authorization: `Bearer ${bridgeKey()}` }, cache: "no-store", signal: AbortSignal.timeout(8000),
+  });
+  if (!response.ok) throw new Error("Website publication status unavailable.");
+  const value = await response.json();
+  if (typeof value?.token !== "string" || !/^[a-f0-9]{32}$/.test(value.token)) throw new Error("Invalid publication status.");
+  return value.token;
+});
+
 /** A Hub answer, or null when the key is not set or the Hub says 404 (not
  *  there, or no longer shown). A Hub that does not answer, or answers 5xx,
  *  is asked once more (a passing hiccup); anything still wrong throws. */
@@ -53,14 +67,16 @@ async function hubGet<T>(path: string, tags: HubTag[], opts: { fresh?: boolean }
   const key = bridgeKey();
   if (!key) return null;
   const where = path.split("?")[0];
+  const release = opts.fresh ? null : await currentRelease();
+  const resource = `${HUB_URL}/api/website/v1${path}${release ? `${path.includes("?") ? "&" : "?"}release=${release}` : ""}`;
   for (let attempt = 1; ; attempt++) {
     const last = attempt >= 2;
     let res: Response;
     try {
-      res = await fetch(`${HUB_URL}/api/website/v1${path}`, {
+      res = await fetch(resource, {
         headers: { Authorization: `Bearer ${key}` },
         /* A draft (the preview) is read fresh and never kept. */
-        ...(opts.fresh ? { cache: "no-store" as const } : { next: { tags, revalidate: HUB_REVALIDATE } }),
+        ...(opts.fresh ? { cache: "no-store" as const } : { next: { tags: [...tags,"website-content"], revalidate: HUB_REVALIDATE } }),
         signal: AbortSignal.timeout(15_000),
       });
     } catch (e) {
@@ -142,21 +158,32 @@ export async function hubPages(): Promise<HubPageSummary[]> {
   return Array.isArray(r?.pages) ? r.pages : [];
 }
 
-/** Whether this request is the Hub's signed draft preview (/api/preview). */
-async function previewing(): Promise<boolean> {
-  try {
-    return (await draftMode()).isEnabled;
-  } catch {
-    return false; // outside a request (a build step)
-  }
-}
-
 /** A page: its published Page Builder document (or the old editor's
- *  sections) — or, in the Hub's signed preview, its draft. */
+ *  sections). Ordinary routes NEVER read a draft, regardless of cookies. */
 export async function hubPage(slug: string): Promise<HubPage | null> {
   if (!SLUG_RE.test(slug)) return null;
-  if (await previewing()) return hubGet<HubPage>(`/pages/${slug}?draft=1`, [], { fresh: true });
-  return hubGet<HubPage>(`/pages/${slug}`, [`page:${slug}`]);
+  return resolveAssetLinks(await hubGet<HubPage>(`/pages/${slug}`, [`page:${slug}`]), HUB_URL, bridgeKey());
+}
+
+/** Only the isolated signed preview page calls this after ticket validation. */
+export async function hubDraftPage(slug: string, kind: "page" | "post" = "page", previewExpiry?: number): Promise<HubPage | null> {
+  if (!SLUG_RE.test(slug)) return null;
+  return resolveAssetLinks(await hubGet<HubPage>(`/pages/${slug}?draft=1&kind=${kind}`, [], { fresh: true }), HUB_URL, bridgeKey(), true, Date.now(), previewExpiry);
+}
+
+export interface HubArticle { slug: string; title: I18nText; excerpt: I18nText; category: "news" | "case-study" | "insight"; author: string; publishedAt: string | null; version: number; doc?: PageDoc }
+/** Always fresh: withdrawal and schedules must not depend on a stale cache. */
+export async function hubArticles(slug?: string): Promise<HubArticle[]> {
+  if (slug && !SLUG_RE.test(slug)) return [];
+  const result = await hubGet<{ articles: HubArticle[] }>(`?view=posts${slug ? `&slug=${encodeURIComponent(slug)}` : ""}`, [], { fresh: true });
+  return resolveAssetLinks(Array.isArray(result?.articles) ? result.articles : [], HUB_URL, bridgeKey());
+}
+
+export async function hubArticleList(options: {page?:number;pageSize?:number;category?:string} = {}): Promise<{articles:HubArticle[];total:number;page:number;pageSize:number}> {
+  const params = new URLSearchParams({view:"posts",page:String(options.page??1),pageSize:String(options.pageSize??24)});
+  if (options.category) params.set("category",options.category);
+  const result = await hubGet<{articles:HubArticle[];total:number;page:number;pageSize:number}>(`?${params}`,[],{fresh:true});
+  return resolveAssetLinks(result && Array.isArray(result.articles) ? result : {articles:[],total:0,page:options.page??1,pageSize:options.pageSize??24}, HUB_URL, bridgeKey());
 }
 
 /** These products, in this order (a page's hand-picked products). */
@@ -168,7 +195,7 @@ export async function hubProductsBySlugs(slugs: string[]): Promise<HubProductLis
 }
 
 export async function hubJobs(): Promise<HubJob[]> {
-  const r = await hubGet<{ jobs: HubJob[] }>("/jobs", ["jobs"]);
+  const r = await hubGet<{ jobs: HubJob[] }>("/jobs", [], { fresh: true });
   return Array.isArray(r?.jobs) ? r.jobs : [];
 }
 
@@ -182,8 +209,8 @@ export async function hubCompany(): Promise<HubCompany | null> {
 /** Koleex's own catalogs the site offers (the Website app's; suppliers'
  *  catalogs never reach the bridge). */
 export async function hubCatalogs(): Promise<HubCatalog[]> {
-  const r = await hubGet<{ catalogs: HubCatalog[] }>("/catalogs", ["catalogs"]);
-  return Array.isArray(r?.catalogs) ? r.catalogs : [];
+  const r = await hubGet<{ catalogs: HubCatalog[] }>("/catalogs", [], { fresh: true });
+  return resolveAssetLinks(Array.isArray(r?.catalogs) ? r.catalogs : [], HUB_URL, bridgeKey());
 }
 
 /** Public gate + chrome from the Hub Website control center. */

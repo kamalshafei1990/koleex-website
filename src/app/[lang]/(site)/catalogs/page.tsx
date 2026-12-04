@@ -43,7 +43,7 @@ export default async function CatalogsPage({ params }: Props) {
                 return (
                   <div key={cat.id} className="card-dark flex flex-col overflow-hidden">
                     <div className="relative aspect-[3/4] w-full bg-white/[0.03]">
-                      {cat.coverUrl ? <Image src={cat.coverUrl} alt={title} fill sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw" className="object-cover" /> : null}
+                      {cat.coverUrl ? <Image src={cat.coverUrl} unoptimized={cat.coverUrl.includes("/api/website/media?")} referrerPolicy="no-referrer" alt={title} fill sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw" className="object-cover" /> : null}
                     </div>
                     <div className="flex flex-1 flex-col gap-2 p-6">
                       <h2 className="text-lg font-semibold text-white">{title}</h2>

@@ -25,8 +25,13 @@ export async function POST(req: Request) {
   if (given.length !== expected.length || !timingSafeEqual(given, expected)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  const body = (await req.json().catch(() => ({}))) as { tags?: unknown };
+  const body = (await req.json().catch(() => ({}))) as { tags?: unknown; all?:unknown; release?:unknown };
   const tags = Array.isArray(body.tags) ? [...new Set(body.tags.filter((t): t is string => typeof t === "string" && TAG_RE.test(t)))].slice(0, 50) : [];
+  if (body.all === true && typeof body.release === "string" && /^[1-9][0-9]{0,19}$/.test(body.release)) {
+    for(const tag of ["products","taxonomy","jobs","company","catalogs","site","page:*"]) revalidateTag(tag);
+    revalidateTag("website-content");
+    return NextResponse.json({ok:true,release:body.release},{headers:{"Cache-Control":"no-store"}});
+  }
   for (const tag of tags) revalidateTag(tag);
   /* A page changed or was added: the list of pages changes too. */
   if (tags.some((t) => t.startsWith("page:"))) revalidateTag("page:*");

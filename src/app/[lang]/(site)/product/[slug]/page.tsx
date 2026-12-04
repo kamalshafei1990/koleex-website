@@ -1,6 +1,6 @@
 import Image from "next/image";
 import { notFound } from "next/navigation";
-import { hubProduct, hubProducts } from "@/lib/hub";
+import { hubProduct } from "@/lib/hub";
 import { PageHero } from "@/components/ui/PageHero";
 import { Section } from "@/components/ui/Section";
 import { Container } from "@/components/ui/Container";
@@ -40,11 +40,6 @@ function wordsIn(product: HubProduct, lang: string) {
 }
 const taxName = (x: { name: string; name_zh: string | null; name_ar: string | null }, lang: string) => nameIn({ name: x.name, zh: x.name_zh, ar: x.name_ar }, lang);
 
-/* The first page of products is built ahead; the rest on their first visit. */
-export async function generateStaticParams() {
-  const list = await hubProducts({ pageSize: 100 });
-  return list.items.map((p) => ({ slug: p.slug }));
-}
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const p = await params;

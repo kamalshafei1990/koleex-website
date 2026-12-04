@@ -10,7 +10,7 @@ import { hubCompany } from "@/lib/hub";
    Footer — Premium dark footer with refined spacing and typography.
    --------------------------------------------------------------------------- */
 
-export default async function Footer({ productsMenu, lang = "en" }: { productsMenu: MegaMenuItem[]; lang?: string }) {
+export default async function Footer({ productsMenu, lang = "en", publishedPaths=[] }: { productsMenu: MegaMenuItem[]; lang?: string;publishedPaths?:string[] }) {
   /* The company's details from the Hub's own record — nothing shows until it answers. */
   const company = await hubCompany();
   const t = (s: string) => translate(s, lang);
@@ -18,7 +18,7 @@ export default async function Footer({ productsMenu, lang = "en" }: { productsMe
   /* Products first, from the Hub's divisions; then the site's own groups. */
   const groups: FooterGroup[] = [
     { title: t("Products"), links: [...productsMenu.slice(0, 5).map((d) => ({ label: d.division, href: L(`/products/${d.slug}`) })), { label: t("All Products"), href: L("/products") }] },
-    ...footerGroups.map((g) => ({ title: t(g.title), links: g.links.map((l) => ({ label: t(l.label), href: L(l.href) })) })),
+    ...footerGroups.map(g=>({...g,links:g.links.filter(l=>["/products","/stories","/careers","/contact","/catalogs",...publishedPaths].includes(l.href.split("#")[0]))})).filter(g=>g.links.length).map((g) => ({ title: t(g.title), links: g.links.map((l) => ({ label: t(l.label), href: L(l.href) })) })),
   ];
   return (
     <footer className="bg-black">

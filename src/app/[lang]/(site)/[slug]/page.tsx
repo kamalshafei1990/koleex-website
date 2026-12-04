@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
-import { hubPage, hubPages } from "@/lib/hub";
+import { hubPage } from "@/lib/hub";
 import { PageDocView } from "@/components/page-builder/PageDocView";
 import { pageMetadata } from "@/components/cms/DynamicPage";
 
@@ -15,10 +15,6 @@ export const revalidate = 3600;
 
 interface Props { params: Promise<{ lang: string; slug: string }> }
 
-/* The pages published in the Hub are built ahead; any other on first visit. */
-export async function generateStaticParams() {
-  return (await hubPages()).filter((p) => (p.version ?? 0) > 0 && p.slug !== "home").map((p) => ({ slug: p.slug }));
-}
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const p = await params;

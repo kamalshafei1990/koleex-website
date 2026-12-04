@@ -2,9 +2,8 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useScrollReveal, revealStyle } from "@/lib/useScrollReveal";
-import { stories } from "@/data/stories";
 
 /* ---------------------------------------------------------------------------
    StaticHome — Apple.com-style 11-section homepage.
@@ -506,81 +505,6 @@ const storyImages = [
   "/images/digital-globe.jpg",
 ];
 
-function StoriesSection() {
-  const { ref, visible } = useScrollReveal(0.06);
-  return (
-    <section
-      ref={ref}
-      className="bg-[#f5f5f7] py-24 md:py-32 overflow-hidden"
-    >
-      <div className="max-w-[1100px] mx-auto px-6">
-        <div className="flex items-end justify-between mb-12 md:mb-16">
-          <div>
-            <p
-              className="text-[12px] font-semibold uppercase tracking-[0.14em] text-[#6e6e73] mb-3"
-              style={revealStyle(visible, 0)}
-            >
-              Latest
-            </p>
-            <h2
-              className="text-[40px] md:text-[56px] font-semibold leading-[1.05] tracking-[-0.04em] text-[#1d1d1f]"
-              style={revealStyle(visible, 80)}
-            >
-              Stories from our teams.
-            </h2>
-          </div>
-          <Link
-            href="/stories"
-            className="text-[17px] text-[#0066cc] hover:text-[#0077ed] underline-offset-[3px] hover:underline hidden sm:block pb-2"
-            style={revealStyle(visible, 160)}
-          >
-            View all {">"}
-          </Link>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 md:gap-6">
-          {stories.slice(0, 3).map((story, i) => (
-            <Link
-              key={story.slug}
-              href={`/stories/${story.slug}`}
-              className="group block bg-white rounded-2xl overflow-hidden hover:shadow-lg hover:-translate-y-1 transition-all duration-500"
-              style={{
-                opacity: visible ? 1 : 0,
-                transform: visible ? "translateY(0)" : "translateY(24px)",
-                transition: `opacity 0.9s cubic-bezier(0.16,1,0.3,1) ${240 + i * 100}ms, transform 0.9s cubic-bezier(0.16,1,0.3,1) ${240 + i * 100}ms`,
-              }}
-            >
-              <div className="aspect-[16/10] overflow-hidden">
-                <Image
-                  src={storyImages[i]}
-                  alt={story.title}
-                  width={800}
-                  height={500}
-                  className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-700"
-                />
-              </div>
-              <div className="p-6 md:p-7">
-                <p className="text-[12px] font-semibold uppercase tracking-[0.1em] text-[#0066cc] mb-2">
-                  {story.category}
-                </p>
-                <h3 className="text-[19px] md:text-[21px] font-semibold leading-[1.2] tracking-[-0.01em] text-[#1d1d1f]">
-                  {story.title}
-                </h3>
-                <p className="text-[14px] md:text-[15px] leading-[1.45] text-[#6e6e73] mt-2 line-clamp-3">
-                  {story.excerpt}
-                </p>
-                <span className="inline-block text-[14px] font-medium text-[#0066cc] mt-4 group-hover:translate-x-1 transition-transform duration-500">
-                  Read more {">"}
-                </span>
-              </div>
-            </Link>
-          ))}
-        </div>
-      </div>
-    </section>
-  );
-}
-
 /* ═══════════════════════════════════════════════════════════════════════════
    11. CTA — White, Get in touch
    ═══════════════════════════════════════════════════════════════════════════ */
@@ -713,7 +637,7 @@ const precisionInstruments: ProductCardData = {
    StaticHome — 11-section composition
    ═══════════════════════════════════════════════════════════════════════════ */
 
-export function StaticHome() {
+export function StaticHome({ storiesSlot }: { storiesSlot?: ReactNode }) {
   return (
     <>
       {/* 1. Hero */}
@@ -744,7 +668,7 @@ export function StaticHome() {
       <CustomerQuote />
 
       {/* 10. Stories */}
-      <StoriesSection />
+      {storiesSlot}
 
       {/* 11. CTA */}
       <CTA />

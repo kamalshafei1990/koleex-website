@@ -76,7 +76,7 @@ function SectionView({ s, lang }: { s: PageSection; lang: PageLang }) {
         <section className={cn("relative overflow-hidden", light ? "bg-[#f5f5f7]" : "bg-black")}>
           {img ? (
             <div className="absolute inset-0">
-              <Image src={img.url} alt={textIn(img.alt, lang)} fill priority sizes="100vw" className="object-cover" />
+              <Image src={img.url} unoptimized={img.url.includes("/api/website/media?")} referrerPolicy="no-referrer" alt={textIn(img.alt, lang)} fill priority sizes="100vw" className="object-cover" />
               <div className={cn("absolute inset-0", light ? "bg-white/55" : "bg-black/55")} />
             </div>
           ) : null}
@@ -111,7 +111,7 @@ function SectionView({ s, lang }: { s: PageSection; lang: PageLang }) {
           <Container>
             <div className="grid items-center gap-12 lg:grid-cols-2 lg:gap-20">
               <div className={cn("relative aspect-[4/3] w-full overflow-hidden rounded-3xl", light ? "bg-black/[0.04]" : "bg-white/[0.03]", s.side === "right" && "lg:order-2")}>
-                {s.image ? <Image src={s.image.url} alt={textIn(s.image.alt, lang)} fill sizes="(min-width: 1024px) 50vw, 100vw" className="object-cover" /> : null}
+                {s.image ? <Image src={s.image.url} unoptimized={s.image.url.includes("/api/website/media?")} referrerPolicy="no-referrer" alt={textIn(s.image.alt, lang)} fill sizes="(min-width: 1024px) 50vw, 100vw" className="object-cover" /> : null}
               </div>
               <div className="flex flex-col gap-6">
                 {textIn(s.title, lang) ? <h2 className={cn("text-headline", light ? "text-[#1d1d1f]" : "text-gradient-silver")}>{textIn(s.title, lang)}</h2> : null}
@@ -163,7 +163,7 @@ function SectionView({ s, lang }: { s: PageSection; lang: PageLang }) {
             <div className="grid grid-cols-2 gap-4 md:grid-cols-3">
               {s.images.map((img, i) => (
                 <div key={`${img.url}-${i}`} className={cn("relative aspect-square overflow-hidden rounded-2xl", light ? "bg-black/[0.04]" : "bg-white/[0.03]")}>
-                  <Image src={img.url} alt={textIn(img.alt, lang)} fill sizes="(min-width: 768px) 33vw, 50vw" className="object-cover" />
+                  <Image src={img.url} unoptimized={img.url.includes("/api/website/media?")} referrerPolicy="no-referrer" alt={textIn(img.alt, lang)} fill sizes="(min-width: 768px) 33vw, 50vw" className="object-cover" />
                 </div>
               ))}
             </div>
@@ -227,7 +227,7 @@ function SectionView({ s, lang }: { s: PageSection; lang: PageLang }) {
               ) : null}
               <div className="pointer-events-none absolute left-1/2 top-[42%] z-0 aspect-[1.45/1] w-[min(560px,72vw)] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-[22px]">
                 {img ? (
-                  <Image src={img.url} alt={textIn(img.alt, lang)} fill sizes="(min-width: 768px) 560px, 72vw" className="object-contain" />
+                  <Image src={img.url} unoptimized={img.url.includes("/api/website/media?")} referrerPolicy="no-referrer" alt={textIn(img.alt, lang)} fill sizes="(min-width: 768px) 560px, 72vw" className="object-contain" />
                 ) : (
                   <div className="h-full w-full bg-[linear-gradient(135deg,rgba(255,255,255,0.12),transparent_42%),linear-gradient(180deg,#2A3344,#12161F)]" />
                 )}
@@ -275,7 +275,9 @@ export function PageDocView({ doc, lang = "en" }: { doc: PageDoc; lang?: PageLan
   const sections = doc.sections.filter((s) => !s.hidden);
   return (
     <div dir={dirOf(lang)} lang={lang}>
-      {sections.map((s) => (s.type === "products" ? <ProductsBlock key={s.id} s={s} lang={lang} /> : <SectionView key={s.id} s={s} lang={lang} />))}
+      {sections.map((s) => <div key={s.id} data-website-section={s.id}>
+        {s.type === "products" ? <ProductsBlock s={s} lang={lang} /> : <SectionView s={s} lang={lang} />}
+      </div>)}
     </div>
   );
 }

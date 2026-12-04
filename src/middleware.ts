@@ -44,10 +44,19 @@ export async function middleware(req: NextRequest) {
      stays "/"). Every other page redirects there. API routes and files are
      outside the matcher, so the Hub can still refresh and accept leads.
      Source of truth: Hub site settings when the bridge is configured.
-     Draft Mode (__prerender_bypass from /api/preview) skips the gate so Hub
-     Page Builder can preview drafts while Coming Soon stays on for visitors. */
-  const draftPreview = Boolean(req.cookies.get("__prerender_bypass")?.value);
-  if (!draftPreview && (await resolveComingSoon())) {
+     The isolated preview route validates its own signed ticket so Hub editors
+     can preview one draft while Coming Soon stays on for visitors. */
+  // This route validates a page-scoped signed ticket on every server render.
+  // A forged/old Next draft cookie never bypasses the public-site gate.
+  const isolatedPreview = /^\/[a-z]{2}\/preview\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(pathname);
+  if (isolatedPreview) {
+    const res = NextResponse.next();
+    res.headers.set("Cache-Control", "private, no-store");
+    res.headers.set("Referrer-Policy", "no-referrer");
+    res.headers.set("X-Robots-Tag", "noindex, nofollow");
+    return res;
+  }
+  if (await resolveComingSoon()) {
     const path = barePath(pathname);
     /* Keep the teaser route reachable (rewrite target / direct visits).
        Redirecting it to "/" caused loops when the page resolved gate-off. */
