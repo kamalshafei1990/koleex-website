@@ -15,7 +15,7 @@ test('real website preview: scoped access, genuine renderer, selection and expir
   const site='http://127.0.0.1:38482';
   let draftReads=0, draftImages=0, publicImages=0;
   const asset='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
-  let pagePublished=true,releaseReads=0,publishedPageReads=0,releaseAvailable=true;
+  let pagePublished=true,productPublished=true,releaseReads=0,publishedPageReads=0,releaseAvailable=true;
   let gate=true, articlePublished=false, scheduledAt=new Date(Date.now()-1000).toISOString();
   const doc={v:1,sections:[{id:'intro',type:'text',hidden:false,tone:'light',title:{en:'Preview introduction',ar:'مقدمة المعاينة',zh:'预览简介'},body:{en:'Real website renderer',ar:'معاينة فعلية للموقع',zh:'真实网站渲染'}}],seo:{title:{en:'Home'},description:{en:'Test'}}};
   doc.sections.push({id:'photos',type:'gallery',hidden:false,tone:'light',title:{en:'Photos'},images:[{url:`asset:${asset}`,alt:{en:'Private test photo'}}]});
@@ -33,13 +33,19 @@ test('real website preview: scoped access, genuine renderer, selection and expir
     if(req.url.startsWith('/api/website/v1')){
       assert.equal(req.headers.authorization,`Bearer ${key}`);
       res.setHeader('Content-Type','application/json');
-      if(req.url.includes('view=release')){releaseReads++;if(!releaseAvailable)res.statusCode=503;res.end(JSON.stringify({token:(gate?'a':pagePublished?'b':'c').repeat(32)}));}
+      if(req.url.includes('view=release')){releaseReads++;if(!releaseAvailable)res.statusCode=503;res.end(JSON.stringify({token:(gate?'a':!productPublished?'d':pagePublished?'b':'c').repeat(32)}));}
       else if(req.url.includes('view=posts')){
         const article={slug:'test-article',title:{en:'Approved article',ar:'مقال معتمد',zh:'已批准的文章'},excerpt:{en:'Approved summary'},category:'news',author:'Koleex',publishedAt:scheduledAt,version:1,doc};
         const articles=articlePublished&&Date.parse(scheduledAt)<=Date.now()?[article]:[];
         res.end(JSON.stringify({articles,total:articles.length,page:1,pageSize:24}));
       }
       else if(req.url.includes('/pages/home?draft=1')){draftReads++;res.end(JSON.stringify({page:{slug:'home',title:'Home'},doc}));}
+      else if(req.url.includes('/products/reviewed-machine')){
+        if(!productPublished){res.statusCode=404;res.end('{}');}
+        else res.end(JSON.stringify({product:{id:asset,slug:'reviewed-machine',productName:'Reviewed machine',audience:'public',seo:{},
+          sections:{classification:{division:null,category:null,subcategory:null},highlights:[],compliance:{},models:[],description:'Approved technical description'},
+          preview:{galleryUrls:[],translations:[],schema:null,values:{},knowledge:[],videoUrls:[],manuals:[]}}}));
+      }
       else if(req.url.includes('/pages/public-test')){
         publishedPageReads++;
         if(!pagePublished){res.statusCode=404;res.end('{}');}
@@ -129,6 +135,11 @@ test('real website preview: scoped access, genuine renderer, selection and expir
     pagePublished=false;
     const removed=await fetch(site+'/en/public-test');
     assert.equal((await removed.text()).includes('Published release title'),false,'Withdrawal must not depend on a revalidation callback');
+    const productResponse=await fetch(site+'/en/product/reviewed-machine');
+    assert.equal(productResponse.status,200,logs);assert.match(await productResponse.text(),/Approved technical description/);
+    productPublished=false;
+    const unavailable=await fetch(site+'/en/product/reviewed-machine');
+    assert.equal((await unavailable.text()).includes('Approved technical description'),false,'Product withdrawal invalidates its public rendering without callbacks');
     assert.deepEqual(errors,[]);
     await page.close();
   }finally{
