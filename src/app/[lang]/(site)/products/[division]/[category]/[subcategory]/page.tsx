@@ -14,13 +14,6 @@ export const revalidate = 3600;
 
 interface Props { params: Promise<{ lang: string; division: string; category: string; subcategory: string }> }
 
-/* Types with products are built ahead (in each language built ahead); any
-   other on its first visit. */
-export async function generateStaticParams() {
-  return (await hubTaxonomy()).flatMap((d) =>
-    d.categories.flatMap((c) =>
-      c.subcategories.filter((s) => s.productCount > 0).map((s) => ({ division: d.slug, category: c.slug, subcategory: s.slug }))));
-}
 
 async function load(dSlug: string, cSlug: string, sSlug: string) {
   const division = (await hubTaxonomy()).find((d) => d.slug === dSlug) ?? null;

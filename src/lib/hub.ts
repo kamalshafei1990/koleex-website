@@ -5,16 +5,16 @@
    prefix) never reaches a browser, and visitors never call the Hub or its
    database. Every answer is cached under a tag; when something changes in
    the Hub it calls /api/revalidate with the same key, and the tag's pages
-   are rebuilt within seconds. An hourly revalidate catches changes made
+   are rebuilt within seconds. A fresh release token prevents stale publication access. Hourly revalidation catches changes made
    around the Hub's own screens.
 
    Until the key is set, every read comes back empty — the pages show their
    empty states, never invented content. Once it is set, a Hub that does not
-   answer (or answers an error) makes the read THROW: the site then keeps the
-   last good copy of the page instead of caching an empty one or a "not
-   found" for the hour (30/09/2026). Only the Hub's own 404 means "gone".
+   answer (or answers an error) makes the read THROW: the request fails instead of silently returning stale published content
+   or caching an empty page (30/09/2026). Only the Hub's own 404 means "gone".
    --------------------------------------------------------------------------- */
 
+import { cache } from "react";
 import { createHmac } from "node:crypto";
 import type { HubCatalog, HubCompany, HubDivision, HubJob, HubPage, HubPageSummary, HubProduct, HubProductList } from "@/types/hub";
 import type { I18nText, PageDoc } from "@/types/page-doc";
@@ -47,6 +47,19 @@ export const HUB_REVALIDATE = 3600;
 
 export const hubConfigured = (): boolean => !!bridgeKey();
 
+/** One fresh release check per server render. Data stays cached by immutable
+ * release key; failed callbacks or a restarted worker cannot serve a withdrawn
+ * publication on the next request. Fail closed when the release check fails. */
+const currentRelease = cache(async (): Promise<string> => {
+  const response = await fetch(`${HUB_URL}/api/website/v1?view=release`, {
+    headers: { Authorization: `Bearer ${bridgeKey()}` }, cache: "no-store", signal: AbortSignal.timeout(8000),
+  });
+  if (!response.ok) throw new Error("Website publication status unavailable.");
+  const value = await response.json();
+  if (typeof value?.token !== "string" || !/^[a-f0-9]{32}$/.test(value.token)) throw new Error("Invalid publication status.");
+  return value.token;
+});
+
 /** A Hub answer, or null when the key is not set or the Hub says 404 (not
  *  there, or no longer shown). A Hub that does not answer, or answers 5xx,
  *  is asked once more (a passing hiccup); anything still wrong throws. */
@@ -54,14 +67,16 @@ async function hubGet<T>(path: string, tags: HubTag[], opts: { fresh?: boolean }
   const key = bridgeKey();
   if (!key) return null;
   const where = path.split("?")[0];
+  const release = opts.fresh ? null : await currentRelease();
+  const resource = `${HUB_URL}/api/website/v1${path}${release ? `${path.includes("?") ? "&" : "?"}release=${release}` : ""}`;
   for (let attempt = 1; ; attempt++) {
     const last = attempt >= 2;
     let res: Response;
     try {
-      res = await fetch(`${HUB_URL}/api/website/v1${path}`, {
+      res = await fetch(resource, {
         headers: { Authorization: `Bearer ${key}` },
         /* A draft (the preview) is read fresh and never kept. */
-        ...(opts.fresh ? { cache: "no-store" as const } : { next: { tags, revalidate: HUB_REVALIDATE } }),
+        ...(opts.fresh ? { cache: "no-store" as const } : { next: { tags: [...tags,"website-content"], revalidate: HUB_REVALIDATE } }),
         signal: AbortSignal.timeout(15_000),
       });
     } catch (e) {

@@ -15,6 +15,7 @@ test('real website preview: scoped access, genuine renderer, selection and expir
   const site='http://127.0.0.1:38482';
   let draftReads=0, draftImages=0, publicImages=0;
   const asset='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  let pagePublished=true,releaseReads=0,publishedPageReads=0,releaseAvailable=true;
   let gate=true, articlePublished=false, scheduledAt=new Date(Date.now()-1000).toISOString();
   const doc={v:1,sections:[{id:'intro',type:'text',hidden:false,tone:'light',title:{en:'Preview introduction',ar:'مقدمة المعاينة',zh:'预览简介'},body:{en:'Real website renderer',ar:'معاينة فعلية للموقع',zh:'真实网站渲染'}}],seo:{title:{en:'Home'},description:{en:'Test'}}};
   doc.sections.push({id:'photos',type:'gallery',hidden:false,tone:'light',title:{en:'Photos'},images:[{url:`asset:${asset}`,alt:{en:'Private test photo'}}]});
@@ -32,12 +33,18 @@ test('real website preview: scoped access, genuine renderer, selection and expir
     if(req.url.startsWith('/api/website/v1')){
       assert.equal(req.headers.authorization,`Bearer ${key}`);
       res.setHeader('Content-Type','application/json');
-      if(req.url.includes('view=posts')){
+      if(req.url.includes('view=release')){releaseReads++;if(!releaseAvailable)res.statusCode=503;res.end(JSON.stringify({token:(gate?'a':pagePublished?'b':'c').repeat(32)}));}
+      else if(req.url.includes('view=posts')){
         const article={slug:'test-article',title:{en:'Approved article',ar:'مقال معتمد',zh:'已批准的文章'},excerpt:{en:'Approved summary'},category:'news',author:'Koleex',publishedAt:scheduledAt,version:1,doc};
         const articles=articlePublished&&Date.parse(scheduledAt)<=Date.now()?[article]:[];
         res.end(JSON.stringify({articles,total:articles.length,page:1,pageSize:24}));
       }
       else if(req.url.includes('/pages/home?draft=1')){draftReads++;res.end(JSON.stringify({page:{slug:'home',title:'Home'},doc}));}
+      else if(req.url.includes('/pages/public-test')){
+        publishedPageReads++;
+        if(!pagePublished){res.statusCode=404;res.end('{}');}
+        else res.end(JSON.stringify({page:{slug:'public-test',title:'Published test page'},doc:{...doc,sections:[{...doc.sections[0],title:{en:'Published release title'}}]}}));
+      }
       else if(req.url.includes('/site'))res.end(JSON.stringify({comingSoon:gate,publicBaseUrl:site}));
       else if(req.url.includes('/taxonomy'))res.end('{"divisions":[]}');
       else res.end('{}');
@@ -108,6 +115,20 @@ test('real website preview: scoped access, genuine renderer, selection and expir
     await page.reload();
     assert.equal(await page.getByText('Real website renderer',{exact:true}).count(),0);
     await page.goto(site+'/en/stories');await page.getByText('No articles published yet.',{exact:true}).waitFor();
+    const beforeRelease=releaseReads;
+    const published=await fetch(site+'/en/public-test');
+    assert.equal(published.status,200,logs);
+    assert.match(await published.text(),/Published release title/);
+    assert.ok(releaseReads-beforeRelease<=1,'Release check is deduplicated within the render');
+    const cachedReads=publishedPageReads;
+    assert.match(await (await fetch(site+'/en/public-test')).text(),/Published release title/);
+    assert.equal(publishedPageReads,cachedReads,'The approved document remains in the Data Cache');
+    releaseAvailable=false;
+    assert.equal((await (await fetch(site+'/en/public-test')).text()).includes('Published release title'),false,'Unavailable release checks fail closed');
+    releaseAvailable=true;
+    pagePublished=false;
+    const removed=await fetch(site+'/en/public-test');
+    assert.equal((await removed.text()).includes('Published release title'),false,'Withdrawal must not depend on a revalidation callback');
     assert.deepEqual(errors,[]);
     await page.close();
   }finally{

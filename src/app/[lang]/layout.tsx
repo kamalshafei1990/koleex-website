@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import "../globals.css";
-import { CONTENT_LANGS, dirOf, isLang, siteUrl } from "@/i18n/config";
+import { dirOf, isLang, siteUrl } from "@/i18n/config";
 import { LangProvider } from "@/i18n/LangProvider";
 
 /* ---------------------------------------------------------------------------
@@ -9,9 +9,12 @@ import { LangProvider } from "@/i18n/LangProvider";
    and its direction (Arabic, Urdu, Farsi right to left).
 
    The header, footer and Hub menu live in (site)/layout so the coming-soon
-   route can render without them. English, Arabic and Chinese are built
-   ahead; the other languages on their first visit.
+   route can render without them. The current publication is checked at request time for every language.
    --------------------------------------------------------------------------- */
+
+// Check the current publication on every request, including builds without a
+// bridge key. Individual content fetches still opt into the versioned Data Cache.
+export const revalidate = 0;
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl()),
@@ -23,9 +26,6 @@ export const metadata: Metadata = {
     "Koleex International Group is a global manufacturing, international-trade and technology group focused on the garment and textile industry — garment and sewing machinery above all.",
 };
 
-export function generateStaticParams() {
-  return CONTENT_LANGS.map((lang) => ({ lang }));
-}
 
 export default async function RootLayout({ children, params }: { children: React.ReactNode; params: Promise<{ lang: string }> }) {
   const p = await params;
