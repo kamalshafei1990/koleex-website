@@ -17,6 +17,7 @@
 
 import { createHmac } from "node:crypto";
 import type { HubCatalog, HubCompany, HubDivision, HubJob, HubPage, HubPageSummary, HubProduct, HubProductList } from "@/types/hub";
+import type { I18nText, PageDoc } from "@/types/page-doc";
 
 export type HubTag = "products" | "taxonomy" | "jobs" | "company" | "catalogs" | "site" | `page:${string}`;
 
@@ -149,9 +150,24 @@ export async function hubPage(slug: string): Promise<HubPage | null> {
 }
 
 /** Only the isolated signed preview page calls this after ticket validation. */
-export async function hubDraftPage(slug: string): Promise<HubPage | null> {
+export async function hubDraftPage(slug: string, kind: "page" | "post" = "page"): Promise<HubPage | null> {
   if (!SLUG_RE.test(slug)) return null;
-  return hubGet<HubPage>(`/pages/${slug}?draft=1`, [], { fresh: true });
+  return hubGet<HubPage>(`/pages/${slug}?draft=1&kind=${kind}`, [], { fresh: true });
+}
+
+export interface HubArticle { slug: string; title: I18nText; excerpt: I18nText; category: "news" | "case-study" | "insight"; author: string; publishedAt: string | null; version: number; doc?: PageDoc }
+/** Always fresh: withdrawal and schedules must not depend on a stale cache. */
+export async function hubArticles(slug?: string): Promise<HubArticle[]> {
+  if (slug && !SLUG_RE.test(slug)) return [];
+  const result = await hubGet<{ articles: HubArticle[] }>(`?view=posts${slug ? `&slug=${encodeURIComponent(slug)}` : ""}`, [], { fresh: true });
+  return Array.isArray(result?.articles) ? result.articles : [];
+}
+
+export async function hubArticleList(options: {page?:number;pageSize?:number;category?:string} = {}): Promise<{articles:HubArticle[];total:number;page:number;pageSize:number}> {
+  const params = new URLSearchParams({view:"posts",page:String(options.page??1),pageSize:String(options.pageSize??24)});
+  if (options.category) params.set("category",options.category);
+  const result = await hubGet<{articles:HubArticle[];total:number;page:number;pageSize:number}>(`?${params}`,[],{fresh:true});
+  return result && Array.isArray(result.articles) ? result : {articles:[],total:0,page:options.page??1,pageSize:options.pageSize??24};
 }
 
 /** These products, in this order (a page's hand-picked products). */

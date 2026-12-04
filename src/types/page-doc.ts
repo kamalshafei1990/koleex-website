@@ -50,7 +50,7 @@ export type PageSection =
   | ProductStageSection
   | SeriesStripSection;
 
-export interface PageDoc { v: 1; sections: PageSection[]; seo: { title: I18nText; description: I18nText } }
+export interface PageDoc { v: 1; sections: PageSection[]; seo: { title: I18nText; description: I18nText }; article?: { category: "news" | "case-study" | "insight"; author: string } }
 
 /** The word in a language, else the English. */
 export const textIn = (t: I18nText | null | undefined, lang: PageLang): string => (t?.[lang] || t?.en || "").trim();

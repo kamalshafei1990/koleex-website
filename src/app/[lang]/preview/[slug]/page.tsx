@@ -6,6 +6,7 @@ import { isLang } from "@/i18n/config";
 import SiteFrame from "@/components/layout/SiteFrame";
 import { PageDocView } from "@/components/page-builder/PageDocView";
 import PreviewCanvasBridge from "@/components/page-builder/PreviewCanvasBridge";
+import ArticleView from "@/components/stories/ArticleView";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Draft preview", robots: { index: false, follow: false }, referrer: "no-referrer" };
@@ -20,9 +21,10 @@ export default async function PreviewPage({ params, searchParams }: {
   const ticket = verifyPreviewTicket(query);
   if (!ticket || ticket.slug !== slug || ticket.lang !== lang || !isLang(lang)) notFound();
   // No bridge/draft read occurs before verification. Uncached and page-scoped.
-  const data = await hubDraftPage(slug);
+  const data = await hubDraftPage(slug, ticket.kind);
   if (!data?.doc) notFound();
   return <PreviewCanvasBridge parent={ticket.parent} slug={slug} exp={ticket.exp} lang={lang}>
-    <SiteFrame lang={lang}><PageDocView doc={data.doc} lang={lang} /></SiteFrame>
+    <SiteFrame lang={lang}>{ticket.kind === "post" ? <ArticleView article={{ slug, title: data.doc.seo.title, excerpt: data.doc.seo.description,
+      category: data.doc.article?.category ?? "news", author: data.doc.article?.author ?? "", publishedAt: null, version: 0, doc: data.doc }} lang={lang} /> : <PageDocView doc={data.doc} lang={lang} />}</SiteFrame>
   </PreviewCanvasBridge>;
 }

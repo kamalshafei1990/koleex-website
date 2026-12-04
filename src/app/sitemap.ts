@@ -1,5 +1,5 @@
 import type { MetadataRoute } from "next";
-import { hubPages, hubProducts, hubTaxonomy } from "@/lib/hub";
+import { hubPages, hubProducts, hubTaxonomy, hubArticleList } from "@/lib/hub";
 import { CONTENT_LANGS, siteUrl } from "@/i18n/config";
 import { resolveComingSoon } from "@/lib/coming-soon";
 
@@ -32,6 +32,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...entry("/careers", 0.5),
     ...entry("/contact", 0.6),
     ...entry("/catalogs", 0.6),
+    ...entry("/stories", 0.5),
   ];
 
   const divisions = await hubTaxonomy();
@@ -51,6 +52,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   }
 
   const own = new Set(["home", "about", "careers", "contact", "products", "solutions", "stories"]);
+  for (let page=1;;page++) {
+    const list=await hubArticleList({page,pageSize:100});
+    for (const article of list.articles) out.push(...entry(`/stories/${article.slug}`,0.5,article.publishedAt));
+    if (!list.articles.length || page*list.pageSize>=list.total) break;
+  }
   for (const p of await hubPages()) {
     if ((p.version ?? 0) > 0 && !own.has(p.slug)) out.push(...entry(`/${p.slug}`, 0.5, p.updatedAt));
   }

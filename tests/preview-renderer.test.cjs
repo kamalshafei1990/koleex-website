@@ -14,13 +14,19 @@ test('real website preview: scoped access, genuine renderer, selection and expir
   const key='synthetic-local-preview-only';
   const site='http://127.0.0.1:38482';
   let draftReads=0;
+  let gate=true, articlePublished=false, scheduledAt=new Date(Date.now()-1000).toISOString();
   const doc={v:1,sections:[{id:'intro',type:'text',hidden:false,tone:'light',title:{en:'Preview introduction',ar:'مقدمة المعاينة',zh:'预览简介'},body:{en:'Real website renderer',ar:'معاينة فعلية للموقع',zh:'真实网站渲染'}}],seo:{title:{en:'Home'},description:{en:'Test'}}};
   const hub=createServer((req,res)=>{
-    if(req.url.startsWith('/api/website/v1/')){
+    if(req.url.startsWith('/api/website/v1')){
       assert.equal(req.headers.authorization,`Bearer ${key}`);
       res.setHeader('Content-Type','application/json');
-      if(req.url.includes('/pages/home?draft=1')){draftReads++;res.end(JSON.stringify({page:{slug:'home',title:'Home'},doc}));}
-      else if(req.url.includes('/site'))res.end(JSON.stringify({comingSoon:true,publicBaseUrl:site}));
+      if(req.url.includes('view=posts')){
+        const article={slug:'test-article',title:{en:'Approved article',ar:'مقال معتمد',zh:'已批准的文章'},excerpt:{en:'Approved summary'},category:'news',author:'Koleex',publishedAt:scheduledAt,version:1,doc};
+        const articles=articlePublished&&Date.parse(scheduledAt)<=Date.now()?[article]:[];
+        res.end(JSON.stringify({articles,total:articles.length,page:1,pageSize:24}));
+      }
+      else if(req.url.includes('/pages/home?draft=1')){draftReads++;res.end(JSON.stringify({page:{slug:'home',title:'Home'},doc}));}
+      else if(req.url.includes('/site'))res.end(JSON.stringify({comingSoon:gate,publicBaseUrl:site}));
       else if(req.url.includes('/taxonomy'))res.end('{"divisions":[]}');
       else res.end('{}');
       return;
@@ -68,6 +74,21 @@ test('real website preview: scoped access, genuine renderer, selection and expir
     await frame.getByRole('heading',{name:'Preview introduction',exact:true}).waitFor();
     await frame.getByText('Preview expired. Refresh it in Koleex Hub.',{exact:true}).waitFor();
     assert.equal(await frame.getByText('Real website renderer',{exact:true}).count(),0);
+    gate=false;
+    await page.goto(site+'/en/stories');
+    await page.getByText('No articles published yet.',{exact:true}).waitFor();
+    assert.equal((await page.locator('body').innerText()).includes('Battery'),false);
+    articlePublished=true;scheduledAt=new Date(Date.now()+3600000).toISOString();
+    await page.reload();await page.getByText('No articles published yet.',{exact:true}).waitFor();
+    scheduledAt=new Date(Date.now()-1000).toISOString();
+    await page.reload();await page.getByRole('heading',{name:'Approved article',exact:true}).waitFor();
+    await page.getByRole('heading',{name:'Approved article',exact:true}).click();
+    await page.getByRole('heading',{name:'Approved article',exact:true}).waitFor();
+    await page.getByText('Real website renderer',{exact:true}).waitFor();
+    articlePublished=false;
+    await page.reload();
+    assert.equal(await page.getByText('Real website renderer',{exact:true}).count(),0);
+    await page.goto(site+'/en/stories');await page.getByText('No articles published yet.',{exact:true}).waitFor();
     assert.deepEqual(errors,[]);
     await page.close();
   }finally{

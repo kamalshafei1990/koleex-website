@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { StoriesPreview } from "@/components/home/StoriesPreview";
 import { StaticHome } from "@/components/home/StaticHome";
 import { DynamicPage, pageMetadata } from "@/components/cms/DynamicPage";
 
@@ -17,5 +18,5 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function HomePage({ params }: Props) {
   const { lang } = await params;
-  return <DynamicPage slug="home" lang={lang} fallback={<StaticHome />} />;
+  return <DynamicPage slug="home" lang={lang} fallback={<StaticHome storiesSlot={<StoriesPreview lang={lang} />} />} />;
 }
