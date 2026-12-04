@@ -1,0 +1,77 @@
+/* Run after `npm run build`, with @playwright/test available as test tooling.
+ * Uses real Next.js production routes/components, a synthetic Hub HTTP server,
+ * and no real bridge keys, company records or production endpoints.
+ */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {createServer} = require('node:http');
+const {spawn} = require('node:child_process');
+const {createHmac} = require('node:crypto');
+const {setTimeout:delay} = require('node:timers/promises');
+const {chromium} = require('@playwright/test');
+
+test('real website preview: scoped access, genuine renderer, selection and expiry', {timeout:45000}, async()=>{
+  const key='synthetic-local-preview-only';
+  const site='http://127.0.0.1:38482';
+  let draftReads=0;
+  const doc={v:1,sections:[{id:'intro',type:'text',hidden:false,tone:'light',title:{en:'Preview introduction',ar:'مقدمة المعاينة',zh:'预览简介'},body:{en:'Real website renderer',ar:'معاينة فعلية للموقع',zh:'真实网站渲染'}}],seo:{title:{en:'Home'},description:{en:'Test'}}};
+  const hub=createServer((req,res)=>{
+    if(req.url.startsWith('/api/website/v1/')){
+      assert.equal(req.headers.authorization,`Bearer ${key}`);
+      res.setHeader('Content-Type','application/json');
+      if(req.url.includes('/pages/home?draft=1')){draftReads++;res.end(JSON.stringify({page:{slug:'home',title:'Home'},doc}));}
+      else if(req.url.includes('/site'))res.end(JSON.stringify({comingSoon:true,publicBaseUrl:site}));
+      else if(req.url.includes('/taxonomy'))res.end('{"divisions":[]}');
+      else res.end('{}');
+      return;
+    }
+    res.setHeader('Content-Type','text/html');res.end('<!doctype html><iframe title="Preview" style="width:100%;height:800px;border:0"></iframe><script>window.events=[];addEventListener("message",e=>events.push(e.data))</script>');
+  });
+  await new Promise(r=>hub.listen(0,'127.0.0.1',r));
+  const parent=`http://127.0.0.1:${hub.address().port}`;
+  const child=spawn(process.execPath,[require.resolve('next/dist/bin/next'),'start','-p','38482','-H','127.0.0.1'],{
+    env:{...process.env,HUB_URL:parent,WEBSITE_BRIDGE_KEY:key,COMING_SOON:'true'},stdio:['ignore','pipe','pipe'],
+  });
+  let logs='';child.stdout.on('data',x=>logs+=x);child.stderr.on('data',x=>logs+=x);
+  let browser;
+  function link(lang='en',seconds=600){
+    const exp=Math.floor(Date.now()/1000)+seconds;
+    const sig=createHmac('sha256',key).update(`preview-v2:home:${exp}:${lang}:${parent}`).digest('hex');
+    return `${site}/api/preview?`+new URLSearchParams({slug:'home',lang,parent,exp:String(exp),sig,v:'2'});
+  }
+  try{
+    let started=false;
+    for(let i=0;i<100;i++){try{const r=await fetch(site+'/api/preview');if(r.status===401){started=true;break;}}catch{}await delay(100);}
+    assert.equal(started,true,logs);
+    browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||undefined});
+    const page=await browser.newPage({viewport:{width:1280,height:900}});
+    const errors=[];page.on('pageerror',e=>errors.push(e.message));
+    await page.goto(parent);
+    await page.locator('iframe').evaluate((node,url)=>node.src=url,link());
+    const frame=page.frameLocator('iframe');
+    await frame.getByRole('heading',{name:'Preview introduction',exact:true}).waitFor();
+    await frame.getByText('Real website renderer',{exact:true}).waitFor();
+    await frame.getByRole('heading',{name:'Preview introduction',exact:true}).click();
+    await page.waitForFunction(()=>window.events.some(e=>e.type==='koleex:preview:select'&&e.section==='intro'));
+    assert.equal((await page.context().cookies()).some(c=>c.name==='__prerender_bypass'),false);
+    await page.locator('iframe').evaluate((node,url)=>node.src=url,link('ar'));
+    await frame.getByRole('heading',{name:'مقدمة المعاينة',exact:true}).waitFor();
+    assert.equal(await frame.locator('html').getAttribute('dir'),'rtl');
+    const count=draftReads;
+    const invalid=new URL(link());invalid.searchParams.set('slug','private');
+    assert.equal((await fetch(invalid)).status,401);assert.equal(draftReads,count);
+    const scoped=new URL(link());scoped.pathname='/en/preview/private';
+    assert.equal((await fetch(scoped)).status,404);assert.equal(draftReads,count);
+    const forged=await fetch(site+'/en/about',{headers:{Cookie:'__prerender_bypass=forged'},redirect:'manual'});
+    assert.equal(forged.status,307);assert.equal(new URL(forged.headers.get('location')).pathname,'/');
+    await page.locator('iframe').evaluate((node,url)=>node.src=url,link('en',3));
+    await frame.getByRole('heading',{name:'Preview introduction',exact:true}).waitFor();
+    await frame.getByText('Preview expired. Refresh it in Koleex Hub.',{exact:true}).waitFor();
+    assert.equal(await frame.getByText('Real website renderer',{exact:true}).count(),0);
+    assert.deepEqual(errors,[]);
+    await page.close();
+  }finally{
+    if(browser)await browser.close();child.kill('SIGTERM');
+    await new Promise(r=>hub.close(r));
+  }
+});

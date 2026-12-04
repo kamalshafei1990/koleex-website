@@ -150,39 +150,47 @@ test('middleware keeps root rewrite, direct teaser, other-page redirect, languag
   const blocked = await middleware(request('/en/products?region=asia'));
   assert.equal(blocked.status, 307);
   assert.equal(blocked.headers.get('location'), 'https://www.example.test/');
-  // Existing middleware bypass cookie behavior is preserved, not expanded.
+  // Cookies cannot bypass the site gate. Only the isolated preview path reaches
+  // its server-side ticket validator while Coming Soon remains enabled.
   const beforePreview = calls;
   const preview = await middleware(request('/en/products', { cookie: '__prerender_bypass=synthetic' }));
-  assert.equal(preview.headers.get('x-middleware-next'), '1');
-  assert.equal(calls, beforePreview);
+  assert.equal(preview.status, 307);
+  assert.equal(calls, beforePreview + 1);
+  const isolated = await middleware(request('/en/preview/home'));
+  assert.equal(isolated.headers.get('x-middleware-next'), '1');
+  assert.equal(isolated.headers.get('cache-control'), 'private, no-store');
+  assert.equal(isolated.headers.get('referrer-policy'), 'no-referrer');
+  assert.equal(calls, beforePreview + 1);
   closed = false;
   const open = await middleware(request('/', { 'accept-language': 'zh-CN' }));
   assert.equal(open.headers.get('location'), 'https://www.example.test/zh');
   assert.ok(config.matcher[0].includes('api/') && config.matcher[0].includes('_next/'));
 });
 
-test('preview endpoint still rejects missing/invalid/expired auth and enables draft mode only for valid HMAC', async () => {
+test('preview endpoint rejects invalid tickets and redirects valid tickets without enabling draft mode', async () => {
   configureBridge();
   let enabled = 0;
   const { GET } = load('src/app/api/preview/route.ts', {
     'next/headers': { draftMode: async () => ({ enable: () => { enabled++; } }) },
   });
   const exp = Math.floor(Date.now() / 1000) + 300;
-  const signature = createHmac('sha256', 'synthetic-test-key').update(`preview:home:${exp}`).digest('hex');
+  const signature = createHmac('sha256', 'synthetic-test-key').update(`preview-v2:home:${exp}:zh:`).digest('hex');
   const request = (query) => new Request(`https://www.example.test/api/preview?${query}`);
-  const valid = `slug=home&exp=${exp}&sig=${signature}&lang=zh`;
+  const valid = `slug=home&exp=${exp}&sig=${signature}&lang=zh&v=2`;
   for (const query of ['', `slug=home&exp=${exp}&sig=${'0'.repeat(64)}`, `slug=home&exp=1&sig=${signature}`, `slug=home&exp=${exp + 1000}&sig=${signature}`]) {
     assert.equal((await GET(request(query))).status, 401);
     assert.equal(enabled, 0);
   }
   const response = await GET(request(valid));
   assert.equal(response.status, 307);
-  assert.equal(response.headers.get('location'), 'https://www.example.test/zh');
-  assert.equal(response.headers.get('cache-control'), 'no-store');
-  assert.equal(enabled, 1);
+  const target = new URL(response.headers.get('location'));
+  assert.equal(target.pathname, '/zh/preview/home');
+  assert.equal(target.searchParams.get('sig'),signature);
+  assert.equal(response.headers.get('cache-control'), 'private, no-store');
+  assert.equal(enabled, 0);
   delete process.env.WEBSITE_BRIDGE_KEY;
   assert.equal((await GET(request(valid))).status, 503);
-  assert.equal(enabled, 1);
+  assert.equal(enabled, 0);
 });
 
 test('teaser page stays per-request and redirects only when its own fresh gate check is off', async () => {

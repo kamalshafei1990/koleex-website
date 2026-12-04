@@ -275,7 +275,9 @@ export function PageDocView({ doc, lang = "en" }: { doc: PageDoc; lang?: PageLan
   const sections = doc.sections.filter((s) => !s.hidden);
   return (
     <div dir={dirOf(lang)} lang={lang}>
-      {sections.map((s) => (s.type === "products" ? <ProductsBlock key={s.id} s={s} lang={lang} /> : <SectionView key={s.id} s={s} lang={lang} />))}
+      {sections.map((s) => <div key={s.id} data-website-section={s.id}>
+        {s.type === "products" ? <ProductsBlock s={s} lang={lang} /> : <SectionView s={s} lang={lang} />}
+      </div>)}
     </div>
   );
 }

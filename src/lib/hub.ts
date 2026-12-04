@@ -16,7 +16,6 @@
    --------------------------------------------------------------------------- */
 
 import { createHmac } from "node:crypto";
-import { draftMode } from "next/headers";
 import type { HubCatalog, HubCompany, HubDivision, HubJob, HubPage, HubPageSummary, HubProduct, HubProductList } from "@/types/hub";
 
 export type HubTag = "products" | "taxonomy" | "jobs" | "company" | "catalogs" | "site" | `page:${string}`;
@@ -142,21 +141,17 @@ export async function hubPages(): Promise<HubPageSummary[]> {
   return Array.isArray(r?.pages) ? r.pages : [];
 }
 
-/** Whether this request is the Hub's signed draft preview (/api/preview). */
-async function previewing(): Promise<boolean> {
-  try {
-    return (await draftMode()).isEnabled;
-  } catch {
-    return false; // outside a request (a build step)
-  }
-}
-
 /** A page: its published Page Builder document (or the old editor's
- *  sections) — or, in the Hub's signed preview, its draft. */
+ *  sections). Ordinary routes NEVER read a draft, regardless of cookies. */
 export async function hubPage(slug: string): Promise<HubPage | null> {
   if (!SLUG_RE.test(slug)) return null;
-  if (await previewing()) return hubGet<HubPage>(`/pages/${slug}?draft=1`, [], { fresh: true });
   return hubGet<HubPage>(`/pages/${slug}`, [`page:${slug}`]);
+}
+
+/** Only the isolated signed preview page calls this after ticket validation. */
+export async function hubDraftPage(slug: string): Promise<HubPage | null> {
+  if (!SLUG_RE.test(slug)) return null;
+  return hubGet<HubPage>(`/pages/${slug}?draft=1`, [], { fresh: true });
 }
 
 /** These products, in this order (a page's hand-picked products). */
