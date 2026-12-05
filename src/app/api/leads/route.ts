@@ -73,7 +73,8 @@ export async function POST(req: Request) {
     page: text(b.page, 300),
     ipHash: hubPlaceHash(address),
   });
-  if (r.status === 200) return answer({ ok: true });
+  // An HTTP 200 alone is not proof of delivery (a proxy or login page can also return 200).
+  if (r.status === 200 && r.data?.ok === true) return answer({ ok: true });
   const code = typeof r.data?.code === "string" ? r.data.code : "failed";
   if (r.status === 409) return answer({ code: "failed" }, 409);
   if (r.status === 400 || r.status === 413 || r.status === 429) return answer({ code }, r.status);

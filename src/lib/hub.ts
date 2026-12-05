@@ -93,7 +93,8 @@ async function hubGet<T>(path: string, tags: HubTag[], opts: { fresh?: boolean }
 }
 
 /** Send something to the Hub (a visitor's message). Never retried — a
- *  second send could file the message twice; the visitor can send again.
+ *  visitor retry reuses the original submission ID. Do not follow redirects:
+ *  only the configured Hub endpoint should receive the message or bridge key.
  *  503 while the key is not set, 502 when the Hub does not answer. */
 export async function hubPost(path: string, body: unknown): Promise<{ status: number; data: Record<string, unknown> | null }> {
   const key = bridgeKey();
@@ -103,9 +104,15 @@ export async function hubPost(path: string, body: unknown): Promise<{ status: nu
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
       body: JSON.stringify(body),
+      redirect: "manual",
       cache: "no-store",
       signal: AbortSignal.timeout(15_000),
     });
+    if (res.status >= 300 && res.status < 400) {
+      await res.body?.cancel().catch(() => {});
+      console.error(`[hub] POST ${path} answered ${res.status}`);
+      return { status: 502, data: null };
+    }
     const data = (await res.json().catch(() => null)) as Record<string, unknown> | null;
     if (!res.ok) console.error(`[hub] POST ${path} answered ${res.status}`);
     return { status: res.status, data };
