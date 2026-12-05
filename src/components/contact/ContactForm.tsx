@@ -70,6 +70,8 @@ export function ContactForm({
   const contactOnly = mode === "contact";
   const onClient = useOnClient();
   const openedAt = useRef(0);
+  const pending = useRef(false);
+  const submission = useRef<{ body: string; id: string } | null>(null);
   const [fields, setFields] = useState(EMPTY);
   /* null until the visitor picks or types: the country falls back to where
      they browse from, the message to the quotation sentence. */
@@ -110,6 +112,7 @@ export function ContactForm({
 
   async function send(e: React.FormEvent) {
     e.preventDefault();
+    if (pending.current) return;
     const missing: Field | null = !fields.name.trim() ? "name" : !EMAIL_RE.test(fields.email.trim()) ? "email" : !text.trim() ? "message" : null;
     if (missing) {
       setProblem(missing);
@@ -117,18 +120,22 @@ export function ContactForm({
       return;
     }
     setProblem(null);
+    pending.current = true;
     setStatus({ state: "sending" });
     try {
+      const details = {
+        kind: quote ? "quote" : "contact",
+        name: fields.name, email: fields.email.trim(), phone: fields.phone, company: fields.company,
+        country: chosenCountry, message: text, product: contactOnly ? undefined : productSlug || undefined,
+        lang, page: `${window.location.pathname}${window.location.search}`, website: fields.website,
+      };
+      const bodyKey = JSON.stringify(details);
+      // A lost response should not turn the same message into a second lead.
+      if (submission.current?.body !== bodyKey) submission.current = { body:bodyKey, id:crypto.randomUUID() };
       const res = await fetch("/api/leads", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          kind: quote ? "quote" : "contact",
-          name: fields.name, email: fields.email.trim(), phone: fields.phone, company: fields.company,
-          country: chosenCountry, message: text, product: contactOnly ? undefined : productSlug || undefined,
-          lang, page: `${window.location.pathname}${window.location.search}`,
-          website: fields.website, elapsed: Date.now() - openedAt.current,
-        }),
+        body: JSON.stringify({ ...details, submissionId:submission.current.id, elapsed:Date.now() - openedAt.current }),
       });
       const j = (await res.json().catch(() => ({}))) as { ok?: boolean; code?: string };
       if (res.ok && j.ok) {
@@ -140,10 +147,13 @@ export function ContactForm({
       setStatus({ state: "error", code });
     } catch {
       setStatus({ state: "error", code: "failed" });
+    } finally {
+      pending.current = false;
     }
   }
 
   const again = () => {
+    submission.current = null;
     setFields(EMPTY);
     setMessage(null);
     setCountry(null);
