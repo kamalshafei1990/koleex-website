@@ -2,7 +2,7 @@ const { test, beforeEach, afterEach } = require('node:test');
 const assert = require('node:assert/strict');
 const { createHmac, randomBytes } = require('node:crypto');
 const { readFileSync, readdirSync, existsSync } = require('node:fs');
-const { resolve, join } = require('node:path');
+const { resolve, join, dirname } = require('node:path');
 const ts = require('typescript');
 const { NextRequest } = require('next/server');
 
@@ -21,6 +21,7 @@ function load(path, stubs = {}) {
   const localRequire = (id) => {
     if (Object.hasOwn(stubs, id)) return stubs[id];
     if (id.startsWith('@/')) return load(`src/${id.slice(2)}.ts`, stubs);
+    if (id.startsWith('.')) return load(`${resolve(dirname(path), id)}.ts`, stubs);
     return require(id);
   };
   new Function('require', 'module', 'exports', code)(localRequire, mod, mod.exports);

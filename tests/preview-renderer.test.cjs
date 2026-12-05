@@ -8,6 +8,7 @@ const {createServer} = require('node:http');
 const {spawn} = require('node:child_process');
 const {createHmac} = require('node:crypto');
 const {setTimeout:delay} = require('node:timers/promises');
+const {once} = require('node:events');
 const {chromium} = require('@playwright/test');
 
 test('real website preview: scoped access, genuine renderer, selection and expiry', {timeout:45000}, async()=>{
@@ -20,7 +21,16 @@ test('real website preview: scoped access, genuine renderer, selection and expir
   let gate=true, articlePublished=false, scheduledAt=new Date(Date.now()-1000).toISOString();
   const doc={v:1,sections:[{id:'intro',type:'text',hidden:false,tone:'light',title:{en:'Preview introduction',ar:'مقدمة المعاينة',zh:'预览简介'},body:{en:'Real website renderer',ar:'معاينة فعلية للموقع',zh:'真实网站渲染'}}],seo:{title:{en:'Home'},description:{en:'Test'}}};
   doc.sections.push({id:'photos',type:'gallery',hidden:false,tone:'light',title:{en:'Photos'},images:[{url:`asset:${asset}`,alt:{en:'Private test photo'}}]});
-  const hub=createServer((req,res)=>{
+  const deliveries=[];
+  const hub=createServer(async (req,res)=>{
+    if(req.url==="/api/website/v1/leads" && req.method==="POST"){
+      const chunks=[];req.on("data",x=>chunks.push(x));await once(req,"end");
+      deliveries.push(JSON.parse(Buffer.concat(chunks).toString("utf8")));
+      res.setHeader("Content-Type","application/json");
+      res.statusCode=deliveries.length===1?503:200;
+      res.end(JSON.stringify(deliveries.length===1?{code:"failed"}:{ok:true}));
+      return;
+    }
     if(req.url.startsWith('/api/website/media?')){
       const params=new URL(req.url,'http://localhost').searchParams;
       assert.equal(params.get('asset'),asset);
@@ -157,6 +167,20 @@ test('real website preview: scoped access, genuine renderer, selection and expir
     productPublished=false;
     const unavailable=await fetch(site+'/en/product/reviewed-machine');
     assert.equal((await unavailable.text()).includes('Approved technical description'),false,'Product withdrawal invalidates its public rendering without callbacks');
+    await page.goto(site+"/en/contact");
+    await page.locator("#cf-name").fill("Fixture Visitor");
+    await page.locator("#cf-email").fill("visitor@example.invalid");
+    await page.locator("#cf-message").fill("Test a retry after a lost send response.");
+    const send=page.getByRole("button",{name:"Send message",exact:true});
+    await page.clock.setFixedTime(new Date(Date.now()+3500));
+    await send.click();
+    await page.getByText(/Your message could not be sent/).waitFor();
+    await send.click();
+    await page.getByRole("button",{name:"Send another message",exact:true}).waitFor();
+    assert.equal(deliveries.length,2);
+    assert.match(deliveries[0].submissionId,/^[0-9a-f-]{36}$/);
+    assert.equal(deliveries[0].submissionId,deliveries[1].submissionId,"same intended message retains its key after 502");
+    assert.equal(deliveries[1].message,"Test a retry after a lost send response.");
     assert.deepEqual(errors,[]);
     await page.close();
   }catch(error){console.error(error);throw error;}finally{
