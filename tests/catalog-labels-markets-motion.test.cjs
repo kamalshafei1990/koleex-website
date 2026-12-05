@@ -15,7 +15,7 @@ const declarations = rule => Object.fromEntries(rule.nodes.map(n => [n.prop, n.v
 const rules = [];
 support.walkRules(rule => rules.push(rule));
 
-test('catalog edit changes exactly two CTA labels and the section heading; the visit beacon is the only later mount', () => {
+test('catalog CTAs and href coexist with the approved landing copy and no unwired signup', () => {
   const path = 'src/components/coming-soon/ComingSoon.tsx';
   const source = read(path);
   const expected = previous(path)
@@ -28,7 +28,10 @@ test('catalog edit changes exactly two CTA labels and the section heading; the v
     .replace(
       '    <div className={styles.page}>\n',
       '    <div className={styles.page}>\n      <VisitBeacon />\n',
-    );
+    )
+    .replace("import { NotifyForm } from \"./NotifyForm\";\n", '')
+    .replace("Koleex International Group, established in 1960, is a trading and manufacturing company headquartered in Taizhou, Zhejiang, China.", "Our family’s sewing machine business began in Cairo in 1955. The Koleex brand launched in 2012. Today, Koleex International Group is a trading and manufacturing company headquartered in Taizhou, Zhejiang, China.")
+    .replace("\n              <div className={styles.detailsBlock}>\n                <h3 className={styles.blockTitle}>Launch notification</h3>\n                <NotifyForm />\n                <p className={styles.note}>One email when the new site goes live. No marketing.</p>\n              </div>\n", '');
   assert.equal(source, expected);
   assert.equal((source.match(/^\s*Download Catalog\s*$/gm) || []).length, 2);
   assert.match(source, /id="catalog-heading"[^>]*>\s*Catalog\s*<\/h2>/);

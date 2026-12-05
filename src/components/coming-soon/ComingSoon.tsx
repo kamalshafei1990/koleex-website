@@ -5,7 +5,6 @@ import { ContactCard } from "./ContactCard";
 import { globeArcs, globeMarkers, globeMotion } from "./map-data";
 import { GlobeFrame } from "./GlobeFrame";
 import { MarketsDirectory } from "./MarketsDirectory";
-import { NotifyForm } from "./NotifyForm";
 import { productLines } from "./product-lines";
 import { SocialRow } from "./SocialRow";
 import { VisitBeacon } from "./VisitBeacon";
@@ -119,7 +118,7 @@ export function ComingSoon() {
             Who we are
           </h2>
           <p>
-            Koleex International Group, established in 1960, is a trading and manufacturing company headquartered in Taizhou, Zhejiang, China. We design, manufacture, and distribute sewing machines, printing machines, garment materials, and related equipment, and work with clients from concept through production and logistics.
+            Our family’s sewing machine business began in Cairo in 1955. The Koleex brand launched in 2012. Today, Koleex International Group is a trading and manufacturing company headquartered in Taizhou, Zhejiang, China. We design, manufacture, and distribute sewing machines, printing machines, garment materials, and related equipment, and work with clients from concept through production and logistics.
           </p>
         </div>
       </section>
@@ -200,12 +199,6 @@ export function ComingSoon() {
               <div className={styles.detailsBlock}>
                 <h3 className={styles.blockTitle}>Follow us</h3>
                 <SocialRow email={EMAIL} />
-              </div>
-
-              <div className={styles.detailsBlock}>
-                <h3 className={styles.blockTitle}>Launch notification</h3>
-                <NotifyForm />
-                <p className={styles.note}>One email when the new site goes live. No marketing.</p>
               </div>
             </div>
           </div>
