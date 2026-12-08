@@ -1,7 +1,8 @@
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import { hubSite, hubTaxonomy, hubPages } from "@/lib/hub";
-import { mainNav, productsMenuFrom, type NavItem } from "@/data/navigation";
+import { mainNav, productsMenuFrom } from "@/data/navigation";
+import { visibleChromeNavigation } from "@/lib/site-chrome";
 import { OrganizationJsonLd } from "@/components/seo/JsonLd";
 
 /* ---------------------------------------------------------------------------
@@ -11,24 +12,18 @@ import { OrganizationJsonLd } from "@/components/seo/JsonLd";
    site settings when the bridge answers.
    --------------------------------------------------------------------------- */
 
-function navFromHub(chromeNav: Array<{ href: string; visible: boolean }> | undefined): NavItem[] {
-  if (!chromeNav?.length) return mainNav;
-  const visible = new Set(chromeNav.filter((n) => n.visible).map((n) => n.href.replace(/\/+$/, "") || "/"));
-  return mainNav.filter((item) => visible.has(item.href.replace(/\/+$/, "") || "/"));
-}
-
 export default async function SiteFrame({ children, lang }: { children: React.ReactNode; lang: string }) {
   const [taxonomy, site, pages] = await Promise.all([hubTaxonomy(), hubSite(), hubPages()]);
   const publishedPaths=pages.map(p=>p.path??(p.slug==="home"?"/":`/${p.slug}`));
-  const allowed=new Set(["/products","/stories","/careers","/contact","/catalogs",...publishedPaths]);
   const productsMenu = productsMenuFrom(taxonomy, lang);
-  const navItems = navFromHub(site?.chrome?.nav).filter(item=>allowed.has(item.href));
+  const menuPaths = [...publishedPaths, ...productsMenu.flatMap(d => [`/products/${d.slug}`, ...d.categories.map(c => `/products/${d.slug}/${c.slug}`)])];
+  const navItems = visibleChromeNavigation(site?.chrome?.nav, mainNav, lang, menuPaths, site?.publicBaseUrl);
   return (
     <>
-      <Header productsMenu={productsMenu} navItems={navItems} />
+      <Header productsMenu={productsMenu} navItems={navItems} logoUrl={site?.chrome?.logoUrl} />
       <main className="min-h-screen pt-[var(--header-height)]">{children}</main>
       <OrganizationJsonLd />
-      <Footer productsMenu={productsMenu} lang={lang} publishedPaths={publishedPaths} />
+      <Footer productsMenu={productsMenu} lang={lang} publishedPaths={menuPaths} chrome={site?.chrome} publicBaseUrl={site?.publicBaseUrl} />
     </>
   );
 }

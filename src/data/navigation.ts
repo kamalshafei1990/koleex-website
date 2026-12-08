@@ -5,6 +5,8 @@
 import { localize, nameIn } from "@/i18n/config";
 
 export interface NavItem {
+  id?: string;
+  localized?: boolean;
   label: string;
   href: string;
   children?: NavItem[];

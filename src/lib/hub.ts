@@ -36,6 +36,10 @@ export type HubSiteSettings = {
   designDirection?: string;
   chrome?: {
     nav: HubSiteChromeNav[];
+    logoUrl?: string | null;
+    footerNote?: { en: string; zh: string; ar: string };
+    footerGroups?: Array<{ id: string; label: { en: string; zh: string; ar: string }; links: HubSiteChromeNav[] }>;
+    social?: Array<{ id: string; network: string; url: string; visible: boolean }>;
     tagline?: { en: string; zh: string; ar: string };
   };
 };
@@ -222,5 +226,6 @@ export async function hubCatalogs(): Promise<HubCatalog[]> {
 
 /** Public gate + chrome from the Hub Website control center. */
 export async function hubSite(): Promise<HubSiteSettings | null> {
-  return hubGet<HubSiteSettings>("/site", ["site"]);
+  const value = await hubGet<HubSiteSettings>("/site", ["site"]);
+  return value ? resolveAssetLinks(value, HUB_URL, bridgeKey()) : null;
 }

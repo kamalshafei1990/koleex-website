@@ -10,7 +10,7 @@ import { getDefaultRegion, getRegionBySlug, type Region } from "@/data/regions";
 import { useLang } from "@/i18n/LangProvider";
 import { isLang } from "@/i18n/config";
 import LangSwitch from "./LangSwitch";
-import { KoleexLogo } from "@/components/ui/KoleexLogo";
+import SiteLogo from "./SiteLogo";
 import MegaMenu from "./MegaMenu";
 import MobileMenu from "./MobileMenu";
 import SearchOverlay from "./SearchOverlay";
@@ -27,9 +27,11 @@ import RegionSuggestionModal from "./RegionSuggestionModal";
 export default function Header({
   productsMenu,
   navItems = mainNav,
+  logoUrl,
 }: {
   productsMenu: MegaMenuItem[];
   navItems?: NavItem[];
+  logoUrl?: string | null;
 }) {
   const pathname = usePathname() || "/";
   const { t, L } = useLang();
@@ -87,7 +89,7 @@ export default function Header({
             href={L("/")}
             className="shrink-0 opacity-80 hover:opacity-100 transition-opacity duration-[400ms]"
           >
-            <KoleexLogo color="white" height={18} />
+            <SiteLogo url={logoUrl} height={18} />
           </Link>
 
           {/* ── Desktop Navigation (centered, with right margin to not overlap tools) ── */}
@@ -95,10 +97,10 @@ export default function Header({
             {navItems.map((item) => {
               const active = isActive(item.href);
 
-              if (item.label === "Products") {
+              if (item.href === "/products") {
                 return (
                   <div
-                    key={item.href}
+                    key={item.id ?? item.href}
                     className="relative"
                     onMouseEnter={() => setMegaMenuOpen(true)}
                   >
@@ -113,7 +115,7 @@ export default function Header({
                           : "text-white/50 hover:text-white/90"
                       )}
                     >
-                      {t(item.label)}
+                      {item.localized ? item.label : t(item.label)}
                       {active && (
                         <span className="absolute bottom-[16px] left-4 right-4 h-[1.5px] bg-white/40 rounded-full" />
                       )}
@@ -127,7 +129,7 @@ export default function Header({
 
               return (
                 <Link
-                  key={item.href}
+                  key={item.id ?? item.href}
                   href={L(item.href)}
                   className={cn(
                     "group relative px-4 h-[68px] flex items-center",
@@ -138,7 +140,7 @@ export default function Header({
                       : "text-white/50 hover:text-white/90"
                   )}
                 >
-                  {t(item.label)}
+                  {item.localized ? item.label : t(item.label)}
                   {active && (
                     <span className="absolute bottom-[16px] left-4 right-4 h-[1.5px] bg-white/40 rounded-full" />
                   )}
@@ -203,7 +205,7 @@ export default function Header({
         <MegaMenu isOpen={megaMenuOpen} onClose={closeMegaMenu} items={productsMenu} />
       </header>
 
-      <MobileMenu isOpen={mobileMenuOpen} onClose={closeMobileMenu} items={productsMenu} navItems={navItems} />
+      <MobileMenu isOpen={mobileMenuOpen} onClose={closeMobileMenu} items={productsMenu} navItems={navItems} logoUrl={logoUrl} />
       <SearchOverlay isOpen={searchOpen} onClose={closeSearch} />
 
       <RegionSuggestionModal currentRegion={currentRegion} />
