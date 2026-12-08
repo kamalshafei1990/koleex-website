@@ -6,6 +6,7 @@ test('published page and article SEO, images, sitemap, withdrawal and gate on re
  const site='http://127.0.0.1:38487',base='https://approved.koleex.test',key='synthetic-seo-test',asset='91919191-9191-4191-8191-919191919191';
  const text=(en,ar='',zh='')=>({en,ar,zh});
  const doc={v:1,sections:[{id:'intro',type:'text',hidden:false,tone:'light',title:text('Approved content'),body:text('Public body')}],seo:{title:text('Approved title','عنوان معتمد','批准标题'),description:text('Approved description','وصف معتمد','批准描述'),image:{url:`asset:${asset}`,alt:text('Approved photo','صورة معتمدة','批准照片')}}};
+ let redirects=[];
  let release=1,published=structuredClone(doc),draft=structuredClone(doc),pageActive=true,articleActive=true,articleDue=true,comingSoon=false;
  const articleDoc=structuredClone(doc);articleDoc.seo.noIndex=true;
  const hub=createServer((req,res)=>{
@@ -14,7 +15,7 @@ test('published page and article SEO, images, sitemap, withdrawal and gate on re
   const reply=value=>res.end(JSON.stringify(value));
   if(url.searchParams.get('view')==='release')return reply({token:release.toString(16).padStart(32,'0')});
   if(url.searchParams.get('view')==='posts')return reply({articles:articleActive&&articleDue?[{slug:'seo-story',title:articleDoc.seo.title,excerpt:articleDoc.seo.description,noIndex:articleDoc.seo.noIndex,canonicalPath:articleDoc.seo.canonicalPath,category:'news',author:'Koleex',publishedAt:'2026-12-01T00:00:00Z',version:1,...(url.searchParams.has('slug')?{doc:articleDoc}:{})}]:[],total:articleActive&&articleDue?1:0,page:1,pageSize:100});
-  if(url.pathname.endsWith('/site'))return reply({comingSoon,publicBaseUrl:base,chrome:{nav:[{id:'about',href:'/about',label:text('Noindex page navigation'),visible:true}],footerGroups:[],social:[]}});
+  if(url.pathname.endsWith('/site'))return reply({comingSoon,publicBaseUrl:base,redirects,chrome:{nav:[{id:'about',href:'/about',label:text('Noindex page navigation'),visible:true}],footerGroups:[],social:[]}});
   if(url.pathname.endsWith('/company'))return reply({company:{name:'Koleex',legalName:'Synthetic Company',legalNameZh:'',slogan:'',address:'',tel:'',mobile:'',email:'',web:base,base:'',offices:[]}});
   if(url.pathname.endsWith('/pages/about')){if(!pageActive){res.statusCode=404;return reply({});}return reply({page:{slug:'about',path:'/about',title:'About',version:release},doc:published});}
   if(url.pathname.endsWith('/pages'))return reply({pages:pageActive?[{slug:'about',path:'/about',name:'About',version:release,noIndex:published.seo.noIndex,canonicalPath:published.seo.canonicalPath}]:[]});
@@ -38,6 +39,18 @@ test('published page and article SEO, images, sitemap, withdrawal and gate on re
    assert.ok(!html.includes('sig='));assert.equal(response.headers.get('link')?.includes('rel="canonical"')??false,false);
   }
   let map=(await read('/sitemap.xml')).html;assert.ok(map.includes(`${base}/en/about`));assert.ok(!map.includes('/stories/seo-story'));
+  redirects=[{id:'one',from:'/old-page',to:'/about',enabled:true,permanent:false}];
+  let redirect=await fetch(site+'/ar/old-page?secret=discard',{redirect:'manual'});
+  assert.equal(redirect.status,307);assert.equal(redirect.headers.get('location'),'http://localhost:38487/ar/about');assert.equal(redirect.headers.get('cache-control'),'no-store');
+  redirects[0].permanent=true;
+  redirect=await fetch(site+'/zh/old-page',{method:'HEAD',redirect:'manual'});assert.equal(redirect.status,308);assert.equal(redirect.headers.get('location'),'http://localhost:38487/zh/about');
+  redirect=await fetch(site+'/en/old-page',{method:'POST',body:'private body',redirect:'manual'});assert.ok(![307,308].includes(redirect.status));
+  redirects[0].enabled=false;assert.equal((await fetch(site+'/en/old-page',{redirect:'manual'})).status,404);
+  redirects=[{id:'one',from:'/about',to:'/contact',enabled:true,permanent:true}];
+  assert.ok(!(await read('/sitemap.xml')).html.includes('/en/about'));
+  redirects.push({id:'two',from:'/contact',to:'/about',enabled:true,permanent:true});
+  assert.equal((await fetch(site+'/en/about',{redirect:'manual'})).status,200);
+  redirects=[];
   // A changed draft is not returned by the public Hub fixture and cannot change metadata.
   draft.seo.noIndex=true;draft.seo.canonicalPath='/contact';draft.seo.title.en='Private draft title';
   let page=await read('/en/about');assert.ok(page.html.includes('Approved title'));assert.ok(!page.html.includes('Private draft title'));

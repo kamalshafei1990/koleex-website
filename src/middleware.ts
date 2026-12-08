@@ -89,6 +89,21 @@ export async function middleware(req: NextRequest) {
     return NextResponse.redirect(url, 307);
   }
 
+  // Apply only approved exact public paths after gate and language resolution.
+  // POST bodies, preview tickets and API requests never enter this flow.
+  if (req.method === "GET" || req.method === "HEAD") {
+    const path = pathname.slice(first.length + 1) || "/";
+    const rule = site.redirects?.find(r => r.enabled && r.from === path);
+    if (rule) {
+      const destination = req.nextUrl.clone();
+      destination.pathname = `/${first}${rule.to === "/" ? "" : rule.to}`;
+      destination.search = "";
+      const response = NextResponse.redirect(destination, rule.permanent ? 308 : 307);
+      response.headers.set("Cache-Control", "no-store");
+      return response;
+    }
+  }
+
   const region = searchParams.get("region");
   if (region !== null) {
     const url = req.nextUrl.clone();

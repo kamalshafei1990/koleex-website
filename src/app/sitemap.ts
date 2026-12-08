@@ -60,5 +60,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   for (const p of await hubPages()) {
     if ((p.version ?? 0) > 0 && !own.has(p.slug) && includeInSitemap(p,p.path ?? (p.slug === "home" ? "/" : `/${p.slug}`))) out.push(...entry(p.path==="/"?"":p.path??`/${p.slug}`, p.slug==="home"?1:0.5, p.updatedAt));
   }
-  return out;
+  const redirected = new Set((site.redirects ?? []).filter(r => r.enabled).map(r => r.from));
+  return out.filter(row => { const path = "/" + new URL(row.url).pathname.split("/").slice(2).join("/"); return !redirected.has(path); });
 }

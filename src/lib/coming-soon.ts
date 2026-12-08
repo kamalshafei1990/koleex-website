@@ -13,6 +13,7 @@
      unset / anything else       → teaser (fail closed)
    --------------------------------------------------------------------------- */
 
+import { parseWebsiteRedirects, type WebsiteRedirect } from "./redirects";
 import { siteUrl } from "@/i18n/config";
 import { publicOrigin } from "./public-origin";
 
@@ -33,7 +34,7 @@ export function isComingSoon(): boolean {
  * Resolve Coming Soon for middleware / request path.
  * Hub wins when the bridge answers; otherwise env.
  */
-export type PublicSiteState = { comingSoon: boolean; publicBaseUrl: string };
+export type PublicSiteState = { comingSoon: boolean; publicBaseUrl: string; redirects?: WebsiteRedirect[] };
 
 /** Fresh, bounded, server-only settings. Both gate and SEO use the same answer. */
 export async function resolvePublicSiteState(): Promise<PublicSiteState> {
@@ -48,8 +49,8 @@ export async function resolvePublicSiteState(): Promise<PublicSiteState> {
         signal: AbortSignal.timeout(2500),
       });
       if (res.ok) {
-        const data = (await res.json()) as { comingSoon?: unknown; publicBaseUrl?: unknown };
-        if (typeof data.comingSoon === "boolean") return { comingSoon: data.comingSoon, publicBaseUrl: publicOrigin(data.publicBaseUrl) ?? siteUrl() };
+        const data = (await res.json()) as { comingSoon?: unknown; publicBaseUrl?: unknown; redirects?: unknown };
+        if (typeof data.comingSoon === "boolean") return { comingSoon: data.comingSoon, publicBaseUrl: publicOrigin(data.publicBaseUrl) ?? siteUrl(), ...(data.redirects === undefined ? {} : { redirects: parseWebsiteRedirects(data.redirects) ?? [] }) };
       }
     } catch {
       /* fall through to env */

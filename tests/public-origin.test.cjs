@@ -12,7 +12,7 @@ test('public origin rejects paths, credentials, unsafe schemes and header charac
  assert.equal(origin.publicOrigin('https://new.koleexgroup.com/'),'https://new.koleexgroup.com');
  assert.equal(origin.publicOrigin('http://127.0.0.1:3000'),'http://127.0.0.1:3000');
 });
-function state(fetch,env={}){return load('src/lib/coming-soon.ts',{'@/i18n/config':{siteUrl:()=> 'https://fallback.test'},'./public-origin':origin},{fetch,process:{env:{WEBSITE_BRIDGE_KEY:'synthetic',HUB_URL:'https://hub.test',...env}}});}
+function state(fetch,env={}){return load('src/lib/coming-soon.ts',{'@/i18n/config':{siteUrl:()=> 'https://fallback.test'},'./public-origin':origin,'./redirects':load('src/lib/redirects.ts',{'./seo':seo})},{fetch,process:{env:{WEBSITE_BRIDGE_KEY:'synthetic',HUB_URL:'https://hub.test',...env}}});}
 test('site state gets gate and canonical origin from one fresh nonredirected Hub response',async()=>{
  let gate=false,base='https://approved.test',calls=[];
  const api=state(async(url,options)=>{calls.push({url,options});return Response.json({comingSoon:gate,publicBaseUrl:base,privateField:'not-returned'});});
