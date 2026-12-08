@@ -2,6 +2,28 @@
 
 Premium corporate website for Koleex International Group. Built with Next.js, TypeScript, and Tailwind CSS.
 
+## Published search and sharing settings
+
+Pages and articles use the Hub's approved document for search visibility, an optional
+same-site canonical path, and a sharing image. Draft changes do not change the live
+metadata. A noindex page remains accessible and linked from navigation, but is omitted
+from the sitemap. A canonical override also removes the duplicate URL from the sitemap.
+Only English, Arabic and Chinese are advertised as content-language alternatives.
+
+Canonical links are emitted in HTML metadata, using the approved Hub public origin.
+The middleware replaces caller-supplied path headers; it no longer emits a competing
+HTTP canonical. Coming Soon and signed preview remain independently gated and noindex.
+Sharing images use the existing publication-checked Hub media proxy without draft grants.
+
+Release prerequisite: apply and verify the Hub's additive `20261208202819_website_seo_summary.sql`
+migration in staging before the paired Hub runtime, then release this renderer.
+It extends the published article summary and sharing-image access checks. This branch
+does not apply migrations, switch domains, or enable the public site by itself.
+
+Local verification: `npm run build`, then
+`node --test tests/seo.test.cjs tests/public-origin.test.cjs tests/site-chrome.test.cjs tests/preview-ticket.test.cjs tests/lead-bridge-receipt.test.cjs tests/seo-renderer.test.cjs`.
+The renderer test starts real Next HTTP routes against a synthetic Hub, without production data.
+
 ## Tech Stack
 
 - **Framework:** Next.js 15 (App Router)

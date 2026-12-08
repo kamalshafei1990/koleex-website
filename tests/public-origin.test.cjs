@@ -5,6 +5,8 @@ function load(file,deps={},context={}) {
  {module:result,exports:result.exports,URL,AbortSignal,Response,process:{env:{}},require:id=>{if(id in deps)return deps[id];throw new Error(id);},...context});return result.exports;
 }
 const origin=load('src/lib/public-origin.ts');
+const config=load('src/i18n/config.ts',{'@/data/regions':load('src/data/regions.ts'),'@/lib/public-origin':origin});
+const seo=load('src/lib/seo.ts',{'@/i18n/config':config,'@/types/page-doc':load('src/types/page-doc.ts')});
 test('public origin rejects paths, credentials, unsafe schemes and header characters',()=>{
  for(const v of [undefined,'','javascript:x','http://public.test','https://user:secret@public.test','https://public.test/private','https://public.test/?draft=1','https://public.test/#draft','//evil.test','https://public.test\\evil','https://public.test\n'])assert.equal(origin.publicOrigin(v),null,String(v));
  assert.equal(origin.publicOrigin('https://new.koleexgroup.com/'),'https://new.koleexgroup.com');
@@ -32,6 +34,7 @@ test('redirect, invalid payload and connection failure stay closed unless emerge
 test('crawler files use managed origin and return no sitemap URLs while Coming Soon is enabled',async()=>{
  let gate=false;
  const deps={'@/i18n/config':{LANGS:['en','ar','zh'],CONTENT_LANGS:['en','ar','zh']},'@/lib/coming-soon':{resolvePublicSiteState:async()=>({comingSoon:gate,publicBaseUrl:'https://approved.test'})},'@/lib/hub':{hubTaxonomy:async()=>[],hubProducts:async()=>({items:[]}),hubArticleList:async()=>({articles:[],pageSize:100,total:0}),hubPages:async()=>[{slug:'home',path:'/',version:1},{slug:'draft',version:0}]}};
+ deps['@/lib/seo']=seo;
  const robots=load('src/app/robots.ts',deps).default,sitemap=load('src/app/sitemap.ts',deps).default;
  assert.equal((await robots()).sitemap,'https://approved.test/sitemap.xml');assert.ok((await robots()).rules[0].disallow.includes('/ar/preview/'));
  const rows=await sitemap();assert.ok(rows.every(r=>r.url.startsWith('https://approved.test/')));assert.ok(rows.some(r=>r.url==='https://approved.test/en'));assert.ok(!rows.some(r=>r.url.includes('draft')));

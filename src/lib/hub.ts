@@ -182,7 +182,7 @@ export async function hubDraftPage(slug: string, kind: "page" | "post" = "page",
   return resolveAssetLinks(await hubGet<HubPage>(`/pages/${slug}?draft=1&kind=${kind}`, [], { fresh: true }), HUB_URL, bridgeKey(), true, Date.now(), previewExpiry);
 }
 
-export interface HubArticle { slug: string; title: I18nText; excerpt: I18nText; category: "news" | "case-study" | "insight"; author: string; publishedAt: string | null; version: number; doc?: PageDoc }
+export interface HubArticle { slug: string; title: I18nText; excerpt: I18nText; category: "news" | "case-study" | "insight"; author: string; publishedAt: string | null; version: number; noIndex?: boolean; canonicalPath?: string; doc?: PageDoc }
 /** Always fresh: withdrawal and schedules must not depend on a stale cache. */
 export async function hubArticles(slug?: string): Promise<HubArticle[]> {
   if (slug && !SLUG_RE.test(slug)) return [];

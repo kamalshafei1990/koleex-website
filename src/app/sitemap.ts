@@ -1,3 +1,4 @@
+import { includeInSitemap } from "@/lib/seo";
 import type { MetadataRoute } from "next";
 import { hubPages, hubProducts, hubTaxonomy, hubArticleList } from "@/lib/hub";
 import { CONTENT_LANGS } from "@/i18n/config";
@@ -53,11 +54,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const own = new Set(["careers", "contact", "products", "stories", "catalogs"]);
   for (let page=1;;page++) {
     const list=await hubArticleList({page,pageSize:100});
-    for (const article of list.articles) out.push(...entry(`/stories/${article.slug}`,0.5,article.publishedAt));
+    for (const article of list.articles.filter(a => includeInSitemap(a,`/stories/${a.slug}`))) out.push(...entry(`/stories/${article.slug}`,0.5,article.publishedAt));
     if (!list.articles.length || page*list.pageSize>=list.total) break;
   }
   for (const p of await hubPages()) {
-    if ((p.version ?? 0) > 0 && !own.has(p.slug)) out.push(...entry(p.path==="/"?"":p.path??`/${p.slug}`, p.slug==="home"?1:0.5, p.updatedAt));
+    if ((p.version ?? 0) > 0 && !own.has(p.slug) && includeInSitemap(p,p.path ?? (p.slug === "home" ? "/" : `/${p.slug}`))) out.push(...entry(p.path==="/"?"":p.path??`/${p.slug}`, p.slug==="home"?1:0.5, p.updatedAt));
   }
   return out;
 }

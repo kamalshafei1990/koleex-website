@@ -1,3 +1,5 @@
+import { headers } from "next/headers";
+import { requestAlternates } from "@/lib/seo";
 import type { Metadata } from "next";
 import "../globals.css";
 import { dirOf, isLang } from "@/i18n/config";
@@ -21,6 +23,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const site = await resolvePublicSiteState();
   return {
     metadataBase: new URL(site.publicBaseUrl),
+    alternates: requestAlternates((await headers()).get("x-koleex-public-path"), site.publicBaseUrl),
     title: {
       default: "Koleex International Group",
       template: "%s | Koleex International Group",

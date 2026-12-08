@@ -10,7 +10,7 @@
 
 import { NextResponse, type NextRequest } from "next/server";
 import { countryToLanguage, regions } from "@/data/regions";
-import { CONTENT_LANGS, DEFAULT_LANG, isLang } from "@/i18n/config";
+import { DEFAULT_LANG, isLang } from "@/i18n/config";
 import { resolvePublicSiteState } from "@/lib/coming-soon";
 
 const YEAR = 60 * 60 * 24 * 365;
@@ -39,6 +39,8 @@ function barePath(pathname: string): string {
 
 export async function middleware(req: NextRequest) {
   const { pathname, searchParams } = req.nextUrl;
+  const trustedHeaders = new Headers(req.headers);
+  trustedHeaders.delete("x-koleex-public-path");
 
   /* Temporary public gate. "/" is rewritten to the teaser (the address bar
      stays "/"). Every other page redirects there. API routes and files are
@@ -50,7 +52,7 @@ export async function middleware(req: NextRequest) {
   // A forged/old Next draft cookie never bypasses the public-site gate.
   const isolatedPreview = /^\/[a-z]{2}\/preview\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(pathname);
   if (isolatedPreview) {
-    const res = NextResponse.next();
+    const res = NextResponse.next({ request: { headers: trustedHeaders } });
     res.headers.set("Cache-Control", "private, no-store");
     res.headers.set("Referrer-Policy", "no-referrer");
     res.headers.set("X-Robots-Tag", "noindex, nofollow");
@@ -62,14 +64,14 @@ export async function middleware(req: NextRequest) {
     /* Keep the teaser route reachable (rewrite target / direct visits).
        Redirecting it to "/" caused loops when the page resolved gate-off. */
     if (/^\/[a-z]{2}\/coming-soon$/.test(path)) {
-      const res = NextResponse.next();
+      const res = NextResponse.next({ request: { headers: trustedHeaders } });
       res.headers.set("X-Robots-Tag", "noindex, nofollow");
       return res;
     }
     if (path === "/") {
       const url = req.nextUrl.clone();
       url.pathname = "/en/coming-soon";
-      const res = NextResponse.rewrite(url);
+      const res = NextResponse.rewrite(url, { request: { headers: trustedHeaders } });
       res.headers.set("X-Robots-Tag", "noindex, nofollow");
       return res;
     }
@@ -97,17 +99,10 @@ export async function middleware(req: NextRequest) {
     return res;
   }
 
-  const res = NextResponse.next();
-  /* Search engines: the page in English, Arabic and Chinese (hreflang), and
-     its canonical address — a language without a translation of its own is
-     the English page, so it points there. */
-  const rest = pathname.slice(first.length + 1);
-  const base = site.publicBaseUrl;
-  const links = CONTENT_LANGS.map((l) => `<${base}/${l}${rest}>; rel="alternate"; hreflang="${l}"`);
-  links.push(`<${base}/en${rest}>; rel="alternate"; hreflang="x-default"`);
-  const canonicalLang = (CONTENT_LANGS as readonly string[]).includes(first) ? first : "en";
-  links.push(`<${base}/${canonicalLang}${rest}>; rel="canonical"`);
-  res.headers.set("Link", links.join(", "));
+  // Replace caller-supplied values; the root metadata uses only this pathname.
+  trustedHeaders.set("x-koleex-public-path", pathname);
+  const res = NextResponse.next({ request: { headers: trustedHeaders } });
+  // Canonicals live in page metadata so approved per-page overrides have one source.
   if (req.cookies.get("koleex_lang")?.value !== first) res.cookies.set("koleex_lang", first, cookieOpts);
   const country = req.headers.get("x-vercel-ip-country");
   if (country && req.cookies.get("koleex_geo")?.value !== country) res.cookies.set("koleex_geo", country, { path: "/", maxAge: 60 * 60 * 24, sameSite: "lax" });

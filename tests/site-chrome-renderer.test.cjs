@@ -28,8 +28,9 @@ test('actual public desktop/mobile chrome follows localization, visibility and c
  try{
   let ready=false;for(let i=0;i<150;i++){try{if((await fetch(site+'/api/preview')).status===401){ready=true;break;}}catch{}await delay(100);}assert.ok(ready,logs);
   const initial=await fetch(site+'/en/contact');
-  assert.ok(initial.headers.get('link').includes(`<${publicBase}/en/contact>; rel="canonical"`));
+  assert.equal(initial.headers.get('link')?.includes('rel="canonical"') ?? false,false);
   const html=await initial.text();
+  assert.ok(html.includes(`<link rel="canonical" href="${publicBase}/en/contact"`));
   for(const text of ['Machine range','Speak to us','Explore Koleex','Approved tagline','Approved footer'])assert.ok(html.includes(text),text);
   assert.ok(html.includes('/api/website/media?asset='+asset));
   browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
@@ -51,8 +52,9 @@ test('actual public desktop/mobile chrome follows localization, visibility and c
   await page.locator('footer').getByText('New release',{exact:true}).waitFor();assert.deepEqual(errors,[]);
   publicBase='https://approved.koleex.test';release++;
   const changed=await fetch(site+'/ar/contact');
-  assert.ok(changed.headers.get('link').includes('<https://approved.koleex.test/ar/contact>; rel="canonical"'));
+  assert.equal(changed.headers.get('link')?.includes('rel="canonical"') ?? false,false);
   const changedHtml=await changed.text();assert.ok(changedHtml.includes('"url":"https://approved.koleex.test"'));
+  assert.ok(changedHtml.includes('<link rel="canonical" href="https://approved.koleex.test/ar/contact"'));
   assert.ok(changedHtml.includes('"logo":"https://approved.koleex.test/logo-black.png"'));
   const robots=await(await fetch(site+'/robots.txt')).text();assert.ok(robots.includes('Sitemap: https://approved.koleex.test/sitemap.xml'));assert.ok(robots.includes('Disallow: /ar/preview/'));
   const sitemap=await(await fetch(site+'/sitemap.xml')).text();assert.ok(sitemap.includes('https://approved.koleex.test/en/contact'));assert.ok(!sitemap.includes('localhost:3000'));
