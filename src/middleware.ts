@@ -10,8 +10,8 @@
 
 import { NextResponse, type NextRequest } from "next/server";
 import { countryToLanguage, regions } from "@/data/regions";
-import { CONTENT_LANGS, DEFAULT_LANG, isLang, siteUrl } from "@/i18n/config";
-import { resolveComingSoon } from "@/lib/coming-soon";
+import { CONTENT_LANGS, DEFAULT_LANG, isLang } from "@/i18n/config";
+import { resolvePublicSiteState } from "@/lib/coming-soon";
 
 const YEAR = 60 * 60 * 24 * 365;
 const cookieOpts = { path: "/", maxAge: YEAR, sameSite: "lax" as const };
@@ -56,7 +56,8 @@ export async function middleware(req: NextRequest) {
     res.headers.set("X-Robots-Tag", "noindex, nofollow");
     return res;
   }
-  if (await resolveComingSoon()) {
+  const site = await resolvePublicSiteState();
+  if (site.comingSoon) {
     const path = barePath(pathname);
     /* Keep the teaser route reachable (rewrite target / direct visits).
        Redirecting it to "/" caused loops when the page resolved gate-off. */
@@ -101,7 +102,7 @@ export async function middleware(req: NextRequest) {
      its canonical address — a language without a translation of its own is
      the English page, so it points there. */
   const rest = pathname.slice(first.length + 1);
-  const base = siteUrl();
+  const base = site.publicBaseUrl;
   const links = CONTENT_LANGS.map((l) => `<${base}/${l}${rest}>; rel="alternate"; hreflang="${l}"`);
   links.push(`<${base}/en${rest}>; rel="alternate"; hreflang="x-default"`);
   const canonicalLang = (CONTENT_LANGS as readonly string[]).includes(first) ? first : "en";

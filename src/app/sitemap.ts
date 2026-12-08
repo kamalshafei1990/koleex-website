@@ -1,7 +1,7 @@
 import type { MetadataRoute } from "next";
 import { hubPages, hubProducts, hubTaxonomy, hubArticleList } from "@/lib/hub";
-import { CONTENT_LANGS, siteUrl } from "@/i18n/config";
-import { resolveComingSoon } from "@/lib/coming-soon";
+import { CONTENT_LANGS } from "@/i18n/config";
+import { resolvePublicSiteState } from "@/lib/coming-soon";
 
 /* ---------------------------------------------------------------------------
    sitemap.xml — every page in the three languages with real translations
@@ -15,8 +15,9 @@ import { resolveComingSoon } from "@/lib/coming-soon";
 export const dynamic = "force-dynamic";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  if (await resolveComingSoon()) return [];
-  const base = siteUrl();
+  const site = await resolvePublicSiteState();
+  if (site.comingSoon) return [];
+  const base = site.publicBaseUrl;
   const entry = (path: string, priority: number, lastModified?: string | null): MetadataRoute.Sitemap =>
     CONTENT_LANGS.map((lang) => ({
       url: `${base}/${lang}${path}`,

@@ -22,7 +22,7 @@ export default async function SiteFrame({ children, lang }: { children: React.Re
     <>
       <Header productsMenu={productsMenu} navItems={navItems} logoUrl={site?.chrome?.logoUrl} />
       <main className="min-h-screen pt-[var(--header-height)]">{children}</main>
-      <OrganizationJsonLd />
+      <OrganizationJsonLd publicBaseUrl={site?.publicBaseUrl} />
       <Footer productsMenu={productsMenu} lang={lang} publishedPaths={menuPaths} chrome={site?.chrome} publicBaseUrl={site?.publicBaseUrl} />
     </>
   );

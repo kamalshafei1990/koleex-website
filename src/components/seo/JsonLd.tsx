@@ -1,4 +1,5 @@
 import { hubCompany } from "@/lib/hub";
+import { publicOrigin } from "@/lib/public-origin";
 import { siteUrl } from "@/i18n/config";
 
 /* Structured data for search engines (schema.org JSON-LD). Written as text
@@ -10,10 +11,10 @@ export function JsonLd({ data }: { data: Record<string, unknown> }) {
 
 /* The company, from the Hub's own record (the papers' address, phones and
    email). Nothing until the Hub answers. */
-export async function OrganizationJsonLd() {
+export async function OrganizationJsonLd({ publicBaseUrl }: { publicBaseUrl?: string }) {
   const company = await hubCompany();
   if (!company) return null;
-  const base = siteUrl();
+  const base = publicOrigin(publicBaseUrl) ?? siteUrl();
   return (
     <JsonLd
       data={{
