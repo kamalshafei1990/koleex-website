@@ -12,7 +12,7 @@ import { translate } from "@/i18n/words";
 import type { HubProduct } from "@/types/hub";
 import { ProductDetails } from "@/components/products/ProductDetails";
 import { JsonLd } from "@/components/seo/JsonLd";
-import { siteUrl } from "@/i18n/config";
+import { resolvePublicSiteState } from "@/lib/coming-soon";
 
 /* ---------------------------------------------------------------------------
    A product's page, as the Koleex Hub builds it for the public: its words,
@@ -73,7 +73,7 @@ export default async function ProductPage({ params }: Props) {
   const { lang } = p;
   const t = (s: string, vars?: Record<string, string | number>) => translate(s, lang, vars);
   const L = (href: string) => localize(href, lang);
-  const product = await hubProduct(p.slug);
+  const [product, site] = await Promise.all([hubProduct(p.slug), resolvePublicSiteState()]);
   if (!product) notFound();
   const { classification: cls, highlights, compliance, warrantyMonths, models } = product.sections;
   const w = wordsIn(product, lang);
@@ -155,7 +155,7 @@ export default async function ProductPage({ params }: Props) {
           brand: { "@type": "Brand", name: "Koleex" },
           category: [cls.division, cls.category, cls.subcategory].filter(Boolean).map((x) => taxName(x!, lang)).join(" > ") || undefined,
           model: models.find((m) => m.primary)?.code ?? models[0]?.code,
-          url: `${siteUrl()}${L(`/product/${product.slug}`)}`,
+          url: `${site.publicBaseUrl}${L(`/product/${product.slug}`)}`,
         }}
       />
       <ProductDetails product={product} lang={lang} />

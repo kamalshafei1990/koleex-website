@@ -1,8 +1,8 @@
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { hubArticles } from "@/lib/hub";
-import { contentLang } from "@/i18n/config";
-import { textIn } from "@/types/page-doc";
+import { documentMetadata } from "@/lib/seo";
+import { resolvePublicSiteState } from "@/lib/coming-soon";
 import ArticleView from "@/components/stories/ArticleView";
 
 export const dynamic = "force-dynamic";
@@ -10,7 +10,8 @@ type Props = { params: Promise<{ lang: string; slug: string }> };
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { lang, slug } = await params;
   const article = (await hubArticles(slug))[0];
-  return article ? { title: textIn(article.title,contentLang(lang)), description: textIn(article.excerpt,contentLang(lang)) } : { robots:{index:false} };
+  if (!article?.doc) return { robots: { index: false } };
+  return documentMetadata(article.doc, `/stories/${slug}`, lang, (await resolvePublicSiteState()).publicBaseUrl);
 }
 export default async function StoryPage({ params }: Props) {
   const { lang, slug } = await params;

@@ -36,6 +36,10 @@ export type HubSiteSettings = {
   designDirection?: string;
   chrome?: {
     nav: HubSiteChromeNav[];
+    logoUrl?: string | null;
+    footerNote?: { en: string; zh: string; ar: string };
+    footerGroups?: Array<{ id: string; label: { en: string; zh: string; ar: string }; links: HubSiteChromeNav[] }>;
+    social?: Array<{ id: string; network: string; url: string; visible: boolean }>;
     tagline?: { en: string; zh: string; ar: string };
   };
 };
@@ -93,7 +97,8 @@ async function hubGet<T>(path: string, tags: HubTag[], opts: { fresh?: boolean }
 }
 
 /** Send something to the Hub (a visitor's message). Never retried — a
- *  second send could file the message twice; the visitor can send again.
+ *  visitor retry reuses the original submission ID. Do not follow redirects:
+ *  only the configured Hub endpoint should receive the message or bridge key.
  *  503 while the key is not set, 502 when the Hub does not answer. */
 export async function hubPost(path: string, body: unknown): Promise<{ status: number; data: Record<string, unknown> | null }> {
   const key = bridgeKey();
@@ -103,9 +108,15 @@ export async function hubPost(path: string, body: unknown): Promise<{ status: nu
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
       body: JSON.stringify(body),
+      redirect: "manual",
       cache: "no-store",
       signal: AbortSignal.timeout(15_000),
     });
+    if (res.status >= 300 && res.status < 400) {
+      await res.body?.cancel().catch(() => {});
+      console.error(`[hub] POST ${path} answered ${res.status}`);
+      return { status: 502, data: null };
+    }
     const data = (await res.json().catch(() => null)) as Record<string, unknown> | null;
     if (!res.ok) console.error(`[hub] POST ${path} answered ${res.status}`);
     return { status: res.status, data };
@@ -171,7 +182,7 @@ export async function hubDraftPage(slug: string, kind: "page" | "post" = "page",
   return resolveAssetLinks(await hubGet<HubPage>(`/pages/${slug}?draft=1&kind=${kind}`, [], { fresh: true }), HUB_URL, bridgeKey(), true, Date.now(), previewExpiry);
 }
 
-export interface HubArticle { slug: string; title: I18nText; excerpt: I18nText; category: "news" | "case-study" | "insight"; author: string; publishedAt: string | null; version: number; doc?: PageDoc }
+export interface HubArticle { slug: string; title: I18nText; excerpt: I18nText; category: "news" | "case-study" | "insight"; author: string; publishedAt: string | null; version: number; noIndex?: boolean; canonicalPath?: string; doc?: PageDoc }
 /** Always fresh: withdrawal and schedules must not depend on a stale cache. */
 export async function hubArticles(slug?: string): Promise<HubArticle[]> {
   if (slug && !SLUG_RE.test(slug)) return [];
@@ -215,5 +226,6 @@ export async function hubCatalogs(): Promise<HubCatalog[]> {
 
 /** Public gate + chrome from the Hub Website control center. */
 export async function hubSite(): Promise<HubSiteSettings | null> {
-  return hubGet<HubSiteSettings>("/site", ["site"]);
+  const value = await hubGet<HubSiteSettings>("/site", ["site"]);
+  return value ? resolveAssetLinks(value, HUB_URL, bridgeKey()) : null;
 }

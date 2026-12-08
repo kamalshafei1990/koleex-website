@@ -3,10 +3,10 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { X, ChevronDown, Search, Globe, MapPin, Sparkles, User } from "lucide-react";
+import { X, ChevronDown, Search, Globe, Sparkles, User } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { mainNav, type MegaMenuItem, type NavItem } from "@/data/navigation";
-import { KoleexLogo } from "@/components/ui/KoleexLogo";
+import SiteLogo from "./SiteLogo";
 import { useLang } from "@/i18n/LangProvider";
 import { arrowOf, isLang } from "@/i18n/config";
 
@@ -29,9 +29,10 @@ interface MobileMenuProps {
   /** The Hub's divisions (built in the root layout). */
   items: MegaMenuItem[];
   navItems?: NavItem[];
+  logoUrl?: string | null;
 }
 
-export default function MobileMenu({ isOpen, onClose, items, navItems = mainNav }: MobileMenuProps) {
+export default function MobileMenu({ isOpen, onClose, items, navItems = mainNav, logoUrl }: MobileMenuProps) {
   const pathname = usePathname() || "/";
   const { lang, t, L } = useLang();
   const [productsExpanded, setProductsExpanded] = useState(false);
@@ -85,7 +86,7 @@ export default function MobileMenu({ isOpen, onClose, items, navItems = mainNav 
         {/* ── Header bar ── */}
         <div className="flex items-center justify-between px-6 h-[52px] shrink-0">
           <Link href={L("/")} onClick={onClose} className="opacity-80">
-            <KoleexLogo color="white" height={15} />
+            <SiteLogo url={logoUrl} height={15} />
           </Link>
           <button
             onClick={onClose}
@@ -102,9 +103,9 @@ export default function MobileMenu({ isOpen, onClose, items, navItems = mainNav 
             {navItems.map((item, idx) => {
               const active = isActive(item.href);
 
-              if (item.label === "Products") {
+              if (item.href === "/products") {
                 return (
-                  <div key={item.href}>
+                  <div key={item.id ?? item.href}>
                     <button
                       onClick={() => setProductsExpanded(!productsExpanded)}
                       className={cn(
@@ -121,7 +122,7 @@ export default function MobileMenu({ isOpen, onClose, items, navItems = mainNav 
                         "text-[28px] md:text-[32px] font-semibold tracking-[-0.02em]",
                         active ? "text-white" : "text-white/80"
                       )}>
-                        {t(item.label)}
+                        {item.localized ? item.label : t(item.label)}
                       </span>
                       <ChevronDown
                         className={cn(
@@ -181,7 +182,7 @@ export default function MobileMenu({ isOpen, onClose, items, navItems = mainNav 
               }
 
               return (
-                <div key={item.href}>
+                <div key={item.id ?? item.href}>
                   <Link
                     href={L(item.href)}
                     className="flex items-center justify-between h-[52px]"
@@ -196,7 +197,7 @@ export default function MobileMenu({ isOpen, onClose, items, navItems = mainNav 
                       "text-[28px] md:text-[32px] font-semibold tracking-[-0.02em]",
                       active ? "text-white" : "text-white/80"
                     )}>
-                      {t(item.label)}
+                      {item.localized ? item.label : t(item.label)}
                     </span>
                     {active && (
                       <div className="h-2 w-2 rounded-full bg-white/40" />

@@ -7,6 +7,7 @@
    --------------------------------------------------------------------------- */
 
 import { languages } from "@/data/regions";
+import { publicOrigin } from "@/lib/public-origin";
 
 export const LANGS: readonly string[] = Object.keys(languages);
 export const DEFAULT_LANG = "en";
@@ -54,7 +55,8 @@ export const arrowOf = (lang: string): string => (dirOf(lang) === "rtl" ? "←" 
  *  domain, else local. */
 export function siteUrl(): string {
   const explicit = (process.env.SITE_URL ?? "").trim().replace(/\/+$/, "");
-  if (explicit) return explicit;
+  const configured = publicOrigin(explicit);
+  if (configured) return configured;
   const vercel = (process.env.VERCEL_PROJECT_PRODUCTION_URL ?? "").trim();
-  return vercel ? `https://${vercel}` : "http://localhost:3000";
+  return publicOrigin(`https://${vercel}`) ?? "http://localhost:3000";
 }

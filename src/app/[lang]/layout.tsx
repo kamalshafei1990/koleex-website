@@ -1,6 +1,9 @@
+import { headers } from "next/headers";
+import { requestAlternates } from "@/lib/seo";
 import type { Metadata } from "next";
 import "../globals.css";
-import { dirOf, isLang, siteUrl } from "@/i18n/config";
+import { dirOf, isLang } from "@/i18n/config";
+import { resolvePublicSiteState } from "@/lib/coming-soon";
 import { LangProvider } from "@/i18n/LangProvider";
 
 /* ---------------------------------------------------------------------------
@@ -16,16 +19,19 @@ import { LangProvider } from "@/i18n/LangProvider";
 // bridge key. Individual content fetches still opt into the versioned Data Cache.
 export const revalidate = 0;
 
-export const metadata: Metadata = {
-  metadataBase: new URL(siteUrl()),
-  title: {
-    default: "Koleex International Group",
-    template: "%s | Koleex International Group",
-  },
-  description:
-    "Koleex International Group is a global manufacturing, international-trade and technology group focused on the garment and textile industry — garment and sewing machinery above all.",
-};
-
+export async function generateMetadata(): Promise<Metadata> {
+  const site = await resolvePublicSiteState();
+  return {
+    metadataBase: new URL(site.publicBaseUrl),
+    alternates: requestAlternates((await headers()).get("x-koleex-public-path"), site.publicBaseUrl),
+    title: {
+      default: "Koleex International Group",
+      template: "%s | Koleex International Group",
+    },
+    description:
+      "Koleex International Group is a global manufacturing, international-trade and technology group focused on the garment and textile industry — garment and sewing machinery above all.",
+  };
+}
 
 export default async function RootLayout({ children, params }: { children: React.ReactNode; params: Promise<{ lang: string }> }) {
   const p = await params;

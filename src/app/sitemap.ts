@@ -1,7 +1,8 @@
+import { includeInSitemap } from "@/lib/seo";
 import type { MetadataRoute } from "next";
 import { hubPages, hubProducts, hubTaxonomy, hubArticleList } from "@/lib/hub";
-import { CONTENT_LANGS, siteUrl } from "@/i18n/config";
-import { resolveComingSoon } from "@/lib/coming-soon";
+import { CONTENT_LANGS } from "@/i18n/config";
+import { resolvePublicSiteState } from "@/lib/coming-soon";
 
 /* ---------------------------------------------------------------------------
    sitemap.xml — every page in the three languages with real translations
@@ -15,8 +16,9 @@ import { resolveComingSoon } from "@/lib/coming-soon";
 export const dynamic = "force-dynamic";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  if (await resolveComingSoon()) return [];
-  const base = siteUrl();
+  const site = await resolvePublicSiteState();
+  if (site.comingSoon) return [];
+  const base = site.publicBaseUrl;
   const entry = (path: string, priority: number, lastModified?: string | null): MetadataRoute.Sitemap =>
     CONTENT_LANGS.map((lang) => ({
       url: `${base}/${lang}${path}`,
@@ -52,11 +54,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const own = new Set(["careers", "contact", "products", "stories", "catalogs"]);
   for (let page=1;;page++) {
     const list=await hubArticleList({page,pageSize:100});
-    for (const article of list.articles) out.push(...entry(`/stories/${article.slug}`,0.5,article.publishedAt));
+    for (const article of list.articles.filter(a => includeInSitemap(a,`/stories/${a.slug}`))) out.push(...entry(`/stories/${article.slug}`,0.5,article.publishedAt));
     if (!list.articles.length || page*list.pageSize>=list.total) break;
   }
   for (const p of await hubPages()) {
-    if ((p.version ?? 0) > 0 && !own.has(p.slug)) out.push(...entry(p.path==="/"?"":p.path??`/${p.slug}`, p.slug==="home"?1:0.5, p.updatedAt));
+    if ((p.version ?? 0) > 0 && !own.has(p.slug) && includeInSitemap(p,p.path ?? (p.slug === "home" ? "/" : `/${p.slug}`))) out.push(...entry(p.path==="/"?"":p.path??`/${p.slug}`, p.slug==="home"?1:0.5, p.updatedAt));
   }
-  return out;
+  const redirected = new Set((site.redirects ?? []).filter(r => r.enabled).map(r => r.from));
+  return out.filter(row => { const path = "/" + new URL(row.url).pathname.split("/").slice(2).join("/"); return !redirected.has(path); });
 }
