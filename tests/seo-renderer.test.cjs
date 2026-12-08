@@ -6,7 +6,7 @@ test('published page and article SEO, images, sitemap, withdrawal and gate on re
  const site='http://127.0.0.1:38487',base='https://approved.koleex.test',key='synthetic-seo-test',asset='91919191-9191-4191-8191-919191919191';
  const text=(en,ar='',zh='')=>({en,ar,zh});
  const doc={v:1,sections:[{id:'intro',type:'text',hidden:false,tone:'light',title:text('Approved content'),body:text('Public body')}],seo:{title:text('Approved title','عنوان معتمد','批准标题'),description:text('Approved description','وصف معتمد','批准描述'),image:{url:`asset:${asset}`,alt:text('Approved photo','صورة معتمدة','批准照片')}}};
- let redirects=[];
+ let redirects=[],aiDiscovery=false;
  let release=1,published=structuredClone(doc),draft=structuredClone(doc),pageActive=true,articleActive=true,articleDue=true,comingSoon=false;
  const articleDoc=structuredClone(doc);articleDoc.seo.noIndex=true;
  const hub=createServer((req,res)=>{
@@ -15,7 +15,7 @@ test('published page and article SEO, images, sitemap, withdrawal and gate on re
   const reply=value=>res.end(JSON.stringify(value));
   if(url.searchParams.get('view')==='release')return reply({token:release.toString(16).padStart(32,'0')});
   if(url.searchParams.get('view')==='posts')return reply({articles:articleActive&&articleDue?[{slug:'seo-story',title:articleDoc.seo.title,excerpt:articleDoc.seo.description,noIndex:articleDoc.seo.noIndex,canonicalPath:articleDoc.seo.canonicalPath,category:'news',author:'Koleex',publishedAt:'2026-12-01T00:00:00Z',version:1,...(url.searchParams.has('slug')?{doc:articleDoc}:{})}]:[],total:articleActive&&articleDue?1:0,page:1,pageSize:100});
-  if(url.pathname.endsWith('/site'))return reply({comingSoon,publicBaseUrl:base,redirects,chrome:{nav:[{id:'about',href:'/about',label:text('Noindex page navigation'),visible:true}],footerGroups:[],social:[]}});
+  if(url.pathname.endsWith('/site'))return reply({comingSoon,publicBaseUrl:base,redirects,aiDiscovery,chrome:{nav:[{id:'about',href:'/about',label:text('Noindex page navigation'),visible:true}],footerGroups:[],social:[]}});
   if(url.pathname.endsWith('/company'))return reply({company:{name:'Koleex',legalName:'Synthetic Company',legalNameZh:'',slogan:'',address:'',tel:'',mobile:'',email:'',web:base,base:'',offices:[]}});
   if(url.pathname.endsWith('/pages/about')){if(!pageActive){res.statusCode=404;return reply({});}return reply({page:{slug:'about',path:'/about',title:'About',version:release},doc:published});}
   if(url.pathname.endsWith('/pages'))return reply({pages:pageActive?[{slug:'about',path:'/about',name:'About',version:release,noIndex:published.seo.noIndex,canonicalPath:published.seo.canonicalPath}]:[]});
@@ -51,6 +51,14 @@ test('published page and article SEO, images, sitemap, withdrawal and gate on re
   redirects.push({id:'two',from:'/contact',to:'/about',enabled:true,permanent:true});
   assert.equal((await fetch(site+'/en/about',{redirect:'manual'})).status,200);
   redirects=[];
+  assert.equal((await read('/llms.txt')).response.status,404);
+  aiDiscovery=true;
+  let guide=await read('/llms.txt');assert.equal(guide.response.status,200);assert.equal(guide.response.headers.get('cache-control'),'no-store');
+  for(const lang of ['en','ar','zh'])assert.ok(guide.html.includes(`${base}/${lang}/about`));
+  assert.ok(!guide.html.includes('seo-story'));assert.ok(!guide.html.includes(key));assert.ok(!guide.html.includes('draft'));
+  redirects=[{id:'one',from:'/about',to:'/contact',enabled:true,permanent:false}];
+  assert.ok(!(await read('/llms.txt')).html.includes('/en/about'));redirects=[];
+  aiDiscovery='true';assert.equal((await read('/llms.txt')).response.status,404);aiDiscovery=true;
   // A changed draft is not returned by the public Hub fixture and cannot change metadata.
   draft.seo.noIndex=true;draft.seo.canonicalPath='/contact';draft.seo.title.en='Private draft title';
   let page=await read('/en/about');assert.ok(page.html.includes('Approved title'));assert.ok(!page.html.includes('Private draft title'));
@@ -65,13 +73,16 @@ test('published page and article SEO, images, sitemap, withdrawal and gate on re
   map=(await read('/sitemap.xml')).html;assert.ok(!map.includes('/en/about'));assert.ok(map.includes('/en/contact'));
   let article=await read('/ar/stories/seo-story');assert.equal(article.response.status,200);assert.ok(article.html.includes('name="robots" content="noindex, follow"'));
   assert.deepEqual(canonical(article.html),[`${base}/ar/stories/seo-story`]);assert.ok(article.html.includes('property="og:image"'));
+  assert.ok(!(await read('/llms.txt')).html.includes('/en/about'));
   articleDoc.seo.noIndex=false;articleDoc.seo.canonicalPath='/about';
   article=await read('/en/stories/seo-story');assert.deepEqual(canonical(article.html),[`${base}/en/about`]);assert.ok(!(await read('/sitemap.xml')).html.includes('/stories/seo-story'));
   delete articleDoc.seo.canonicalPath;assert.ok((await read('/sitemap.xml')).html.includes('/stories/seo-story'));
   articleDue=false;assert.equal((await read('/en/stories/seo-story')).response.status,404);assert.ok(!(await read('/sitemap.xml')).html.includes('/stories/seo-story'));
   articleDue=true;articleActive=false;pageActive=false;release++;
   assert.equal((await read('/en/about')).response.status,404);assert.equal((await read('/en/stories/seo-story')).response.status,404);
+  assert.ok(!(await read('/llms.txt')).html.includes('/en/about'));
   comingSoon=true;
+  assert.equal((await read('/llms.txt')).response.status,404);
   const gate=await read('/',{'x-koleex-public-path':'/en/about'});assert.equal(gate.response.status,200);
   assert.equal(gate.response.headers.get('x-robots-tag'),'noindex, nofollow');assert.deepEqual(canonical(gate.html),[]);
   assert.ok(!(await read('/sitemap.xml')).html.includes('<url>'));
